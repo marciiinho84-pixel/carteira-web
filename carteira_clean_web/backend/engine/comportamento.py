@@ -22,11 +22,17 @@ _HORIZONTE_BLOCO: dict[str, dict] = {
 }
 
 
+def _bloco(ativo: str, bloco_por_ticker: dict[str, str] | None) -> str:
+    """Bloco IPS do ativo: cadastro (ativos.bloco_ips) primeiro, _BLOCO_MAP como fallback."""
+    return (bloco_por_ticker or {}).get(ativo) or _BLOCO_MAP.get(ativo) or "FORA_IPS"
+
+
 def calcular_turnover(
     eventos: list[dict],
     valor_por_bloco: dict[str, float],
     periodo_ini: date,
     periodo_fim: date,
+    bloco_por_ticker: dict[str, str] | None = None,
 ) -> dict[str, dict]:
     """
     Turnover por bloco IPS = valor vendas no período / patrimônio atual do bloco.
@@ -35,6 +41,7 @@ def calcular_turnover(
         eventos:         list de dicts com campos data, ativo, tipo, valor
         valor_por_bloco: {bloco: valor_atual_rs} — snapshot das posições atuais
         periodo_ini/fim: janela de análise
+        bloco_por_ticker: {ticker: bloco_ips} do cadastro; ausente → _BLOCO_MAP
     """
     vendas_bloco: dict[str, float] = defaultdict(float)
     for ev in eventos:
@@ -45,7 +52,7 @@ def calcular_turnover(
             d = date.fromisoformat(d)
         if not (periodo_ini <= d <= periodo_fim):
             continue
-        bloco = _BLOCO_MAP.get(ev.get("ativo", ""), "FORA_IPS")
+        bloco = _bloco(ev.get("ativo", ""), bloco_por_ticker)
         vendas_bloco[bloco] += abs(ev.get("valor", 0.0))
 
     resultado: dict[str, dict] = {}
@@ -68,6 +75,7 @@ def calcular_turnover(
 def calcular_holding_period(
     eventos: list[dict],
     hoje: date,
+    bloco_por_ticker: dict[str, str] | None = None,
 ) -> dict[str, dict]:
     """
     Holding period médio por bloco IPS.
@@ -92,7 +100,7 @@ def calcular_holding_period(
     encerrados: dict[str, list[int]] = defaultdict(list)
 
     for ativo in compras:
-        bloco = _BLOCO_MAP.get(ativo, "FORA_IPS")
+        bloco = _bloco(ativo, bloco_por_ticker)
         if bloco == "FORA_IPS":
             continue
         vendas_ord = sorted(vendas.get(ativo, []))

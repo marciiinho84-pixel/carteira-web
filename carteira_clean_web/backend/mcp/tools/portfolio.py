@@ -1650,10 +1650,13 @@ def fn_perfil_comportamental(
     if "turnover" in metricas_req:
         resultado["turnover"] = calcular_turnover(
             eventos_dicts, dict(valor_por_bloco), periodo_ini, periodo_fim,
+            bloco_por_ticker=bloco_ips_db,
         )
 
     if "holding" in metricas_req:
-        resultado["holding"] = calcular_holding_period(eventos_todos_dicts, hoje)
+        resultado["holding"] = calcular_holding_period(
+            eventos_todos_dicts, hoje, bloco_por_ticker=bloco_ips_db,
+        )
 
     if "frequencia" in metricas_req:
         resultado["frequencia"] = calcular_frequencia(eventos_dicts, periodo_ini, periodo_fim)
