@@ -23,9 +23,23 @@ from .constantes import (
 from .caixa import delta_caixa_evento
 from .posicoes import Posicao
 from .precos import carregar_benchmarks_da_tabela
-from .utils import preco_em
+from .utils import preco_em, dia_util_ancora
 
 log = logging.getLogger("engine.twr")
+
+
+def _ancorar_precos_fim_de_semana(precos_manuais: dict, datas_set: set) -> dict:
+    """Cópia de precos_manuais em que cada preço datado fora da série ganha
+    também o dia útil anterior do mesmo mês — sem sobrescrever preço já existente."""
+    ancorados = {}
+    for tkr, serie in precos_manuais.items():
+        nova = dict(serie)
+        for d, v in serie.items():
+            ancora = dia_util_ancora(d, datas_set)
+            if ancora < d and ancora not in nova:
+                nova[ancora] = v
+        ancorados[tkr] = nova
+    return ancorados
 
 
 def _aplicar_evento_posicao(ev: dict, p: Posicao, ativos: dict, precos_manuais: dict, d: date) -> None:
@@ -74,20 +88,16 @@ def calc_evolucao_diaria(
         d_ev = ev["data"]
         if d_ev < DATA_INICIO:
             continue  # processado no estado de abertura, nunca no dia-a-dia
-        if d_ev not in datas_set:
-            # Evento caiu em fim de semana/feriado — avança para o próximo dia útil
-            from datetime import timedelta
-            proximo = d_ev + timedelta(days=1)
-            for _ in range(7):
-                if proximo in datas_set:
-                    d_ev = proximo
-                    break
-                proximo += timedelta(days=1)
-        eventos_por_data[d_ev].append(ev)
+        # Fim de semana → dia útil anterior do mesmo mês (ver dia_util_ancora)
+        eventos_por_data[dia_util_ancora(d_ev, datas_set)].append(ev)
 
     aportes_por_data = defaultdict(float)
     for ap in aportes_inferidos or []:
-        aportes_por_data[ap["data"]] += ap["valor"]
+        aportes_por_data[dia_util_ancora(ap["data"], datas_set)] += ap["valor"]
+
+    # Cota manual datada em fim de semana (ex.: FUNCEF 31/05, domingo) também
+    # vale no dia útil anterior do mesmo mês — preco_em só olha para trás.
+    precos_manuais = _ancorar_precos_fim_de_semana(precos_manuais, datas_set)
 
     posicoes = defaultdict(Posicao)
     saldo_caixa = 0.0
@@ -172,26 +182,31 @@ def calc_twr_e_benchmarks(
     fluxos_f = defaultdict(float)
     fluxos_rv = defaultdict(float)
 
+    # Fluxo ancorado no mesmo dia útil em que calc_evolucao_diaria aplicou o
+    # evento — senão um aporte de fim de semana vira "rendimento" no TWR.
+    datas_df = set(df_evo["data"])
+
     for ev in eventos:
+        d_fluxo = dia_util_ancora(ev["data"], datas_df)
         if ev["tipo"] in FLUXOS_EXTERNOS:
             valor = abs(ev["valor"] or 0)
             sinal = 1 if ev["tipo"] in {"APORTE_EXTERNO", "CONTRIBUICAO"} else -1
             if ev["ativo"] == "FUNCEF":
-                fluxos_f[ev["data"]] += sinal * valor
+                fluxos_f[d_fluxo] += sinal * valor
             else:
-                fluxos_g[ev["data"]] += sinal * valor
+                fluxos_g[d_fluxo] += sinal * valor
         familia = ativos.get(ev["ativo"], {}).get("familia", "")
         if familia in COTIZADO_PUBLICO:
             valor = abs(ev["valor"] or 0)
             if ev["tipo"] == "COMPRA":
-                fluxos_rv[ev["data"]] += valor
+                fluxos_rv[d_fluxo] += valor
             elif ev["tipo"] == "VENDA":
-                fluxos_rv[ev["data"]] -= valor
+                fluxos_rv[d_fluxo] -= valor
             elif ev["tipo"] == "SALDO_INICIAL":
-                fluxos_rv[ev["data"]] += abs(ev["valor"] or 0)
+                fluxos_rv[d_fluxo] += abs(ev["valor"] or 0)
 
     for ap in aportes_inferidos:
-        fluxos_g[ap["data"]] += ap["valor"]
+        fluxos_g[dia_util_ancora(ap["data"], datas_df)] += ap["valor"]
 
     df = df_evo.copy()
     df["fluxo_gerida"] = df["data"].map(lambda d: fluxos_g.get(d, 0))

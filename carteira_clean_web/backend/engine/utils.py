@@ -33,6 +33,29 @@ def preco_em(precos_ticker: dict, d: date, max_lookback_dias: int = 10):
     return precos_ticker[ultima]
 
 
+def dia_util_ancora(d: date, dias_uteis: set) -> date:
+    """Dia da série (dias úteis) em que um evento/preço datado em d deve contar.
+
+    Fim de semana → dia útil anterior dentro do mesmo mês (contribuição FUNCEF
+    de sábado 31/10 conta em sex 30/10, não em novembro). Sem dia útil anterior
+    no mês (ex.: sábado dia 1º) → próximo dia útil. Datas já na série, ou sem
+    âncora possível, voltam intactas.
+    """
+    if d in dias_uteis:
+        return d
+    anterior = d - timedelta(days=1)
+    while anterior.month == d.month and (d - anterior).days < 7:
+        if anterior in dias_uteis:
+            return anterior
+        anterior -= timedelta(days=1)
+    proximo = d + timedelta(days=1)
+    for _ in range(7):
+        if proximo in dias_uteis:
+            return proximo
+        proximo += timedelta(days=1)
+    return d
+
+
 def bdate_range(start: date, end: date) -> list:
     return [d.date() for d in pd.bdate_range(start=start, end=end)]
 
