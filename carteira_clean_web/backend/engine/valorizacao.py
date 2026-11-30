@@ -8,7 +8,7 @@ comportamento — só isolamento em função compartilhada.
 """
 
 from .constantes import AGREGADO_PRIVADO, COTIZADO_PUBLICO
-from .utils import preco_em
+from .utils import preco_em, lookback_preco_manual
 
 
 def familia_agregada(ticker: str, familia: str) -> bool:
@@ -27,14 +27,13 @@ def determinar_preco_atual(
     precos_publicos: dict,
     precos_manuais: dict,
     data,
-    max_lookback_dias: int = 60,
 ) -> float | None:
     """Preço público (se COTIZADO_PUBLICO) primeiro, manual com lookback depois."""
     preco = None
     if familia in COTIZADO_PUBLICO:
         preco = preco_em(precos_publicos.get(ticker, {}), data)
     if preco is None:
-        preco = preco_em(precos_manuais.get(ticker, {}), data, max_lookback_dias=max_lookback_dias)
+        preco = preco_em(precos_manuais.get(ticker, {}), data, max_lookback_dias=lookback_preco_manual(familia))
     return preco
 
 

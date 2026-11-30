@@ -39,14 +39,14 @@ def _posicao_dict(ticker: str) -> Optional[dict]:
     info = ativos.get(ticker, {})
 
     from carteira_clean_web.backend.engine.constantes import COTIZADO_PUBLICO, AGREGADO_PRIVADO
-    from carteira_clean_web.backend.engine.utils import preco_em
+    from carteira_clean_web.backend.engine.utils import preco_em, lookback_preco_manual
 
     familia = info.get("familia", "")
     preco_atual = None
     if familia in COTIZADO_PUBLICO:
         preco_atual = preco_em(precos_pub.get(ticker, {}), hoje)
     if preco_atual is None:
-        preco_atual = preco_em(precos_man.get(ticker, {}), hoje, max_lookback_dias=60)
+        preco_atual = preco_em(precos_man.get(ticker, {}), hoje, max_lookback_dias=lookback_preco_manual(familia))
 
     if familia in AGREGADO_PRIVADO:
         valor_atual = preco_atual if preco_atual else p.custo_total

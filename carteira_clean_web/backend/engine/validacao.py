@@ -9,7 +9,10 @@ import pandas as pd
 from datetime import date
 from collections import defaultdict
 
-from .constantes import COTIZADO_PUBLICO, DATA_CAIXA_TRANSICAO
+from .constantes import (
+    COTIZADO_PUBLICO, DATA_CAIXA_TRANSICAO,
+    FAMILIAS_COTA_SEM_LIMITE, DIAS_AVISO_COTA_DEFASADA,
+)
 
 
 def validar(posicoes: dict, eventos: list, ativos: dict, df_evo: pd.DataFrame) -> list:
@@ -87,4 +90,31 @@ def validar_saldo_caixa_negativo(
         f"{data_a_partir} — pior caso: R$ {pior['caixa']:,.2f} em {pior['data']} "
         f"(indica evento faltante no log, ex. APORTE_EXTERNO/RESGATE_EXTERNO)",
     ))
+    return alertas
+
+
+def validar_cotas_defasadas(
+    posicoes: dict, ativos: dict, precos_manuais: dict, hoje: date,
+    limite_dias: int = DIAS_AVISO_COTA_DEFASADA,
+) -> list:
+    """Alerta (AVISO) quando a última cota de um fundo de pensão em carteira
+    passa de limite_dias — o valor segue na última cota conhecida, mas está
+    na hora de importar o extrato mais recente."""
+    alertas = []
+    for tkr, p in posicoes.items():
+        if p.qtd <= 1e-9:
+            continue
+        if ativos.get(tkr, {}).get("familia", "") not in FAMILIAS_COTA_SEM_LIMITE:
+            continue
+        datas = [d for d in precos_manuais.get(tkr, {}) if d <= hoje]
+        if not datas:
+            continue
+        ultima = max(datas)
+        dias = (hoje - ultima).days
+        if dias > limite_dias:
+            alertas.append((
+                "AVISO", tkr,
+                f"Cota de {ultima:%d/%m/%Y} ({dias} dias) — valor usa a última cota "
+                f"conhecida; importe o extrato mais recente",
+            ))
     return alertas

@@ -5,6 +5,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
+from .constantes import FAMILIAS_COTA_SEM_LIMITE, LOOKBACK_PRECO_MANUAL
+
 
 def yf_symbol(ticker: str) -> str:
     """Símbolo yfinance canônico. Acrescenta .SA para tickers B3 (terminam em
@@ -18,8 +20,9 @@ def yf_symbol(ticker: str) -> str:
     return t
 
 
-def preco_em(precos_ticker: dict, d: date, max_lookback_dias: int = 10):
-    """Retorna preço em d ou o preço mais recente até max_lookback_dias atrás."""
+def preco_em(precos_ticker: dict, d: date, max_lookback_dias: int | None = 10):
+    """Retorna preço em d ou o preço mais recente até max_lookback_dias atrás
+    (None = sem limite)."""
     if not precos_ticker:
         return None
     if d in precos_ticker:
@@ -28,9 +31,14 @@ def preco_em(precos_ticker: dict, d: date, max_lookback_dias: int = 10):
     if not datas_validas:
         return None
     ultima = datas_validas[-1]
-    if (d - ultima).days > max_lookback_dias:
+    if max_lookback_dias is not None and (d - ultima).days > max_lookback_dias:
         return None
     return precos_ticker[ultima]
+
+
+def lookback_preco_manual(familia: str) -> int | None:
+    """Janela de validade do preço manual para a família (None = sem limite)."""
+    return None if familia in FAMILIAS_COTA_SEM_LIMITE else LOOKBACK_PRECO_MANUAL
 
 
 def dia_util_ancora(d: date, dias_uteis: set) -> date:

@@ -13,7 +13,8 @@ router = APIRouter(prefix="/backup", tags=["Backup"])
 
 @router.post("", status_code=201)
 def criar_backup():
-    """Cria backup imediato do banco SQLite."""
+    """Cria dump extra do PostgreSQL em /data/backups (só no disco da VM).
+    O backup oficial é o cron diário scripts/backup_db.sh → GCS (ver scripts/RESTORE.md)."""
     try:
         info = fazer_backup()
         return {"ok": True, **info}

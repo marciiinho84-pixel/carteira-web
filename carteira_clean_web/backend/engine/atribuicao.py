@@ -21,7 +21,7 @@ import pandas as pd
 
 from .constantes import DATA_INICIO, COTIZADO_PUBLICO, AGREGADO_PRIVADO, COMPRAS, VENDAS
 from .posicoes import Posicao
-from .utils import preco_em, bdate_range
+from .utils import preco_em, bdate_range, lookback_preco_manual
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ def calc_atribuicao_mensal(
         if familia in COTIZADO_PUBLICO and tkr in precos_pub:
             preco = preco_em(precos_pub[tkr], d)
         if preco is None:
-            preco = preco_em(precos_man.get(tkr, {}), d, max_lookback_dias=60)
+            preco = preco_em(precos_man.get(tkr, {}), d, max_lookback_dias=lookback_preco_manual(familia))
         return preco, familia
 
     # ── Passe 1: replay eventos → valores_diarios e preco_exec ──────────────

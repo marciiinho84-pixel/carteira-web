@@ -23,7 +23,7 @@ from .constantes import (
 from .caixa import delta_caixa_evento
 from .posicoes import Posicao
 from .precos import carregar_benchmarks_da_tabela
-from .utils import preco_em, dia_util_ancora
+from .utils import preco_em, dia_util_ancora, lookback_preco_manual
 
 log = logging.getLogger("engine.twr")
 
@@ -138,7 +138,7 @@ def calc_evolucao_diaria(
             if familia in COTIZADO_PUBLICO and tkr in precos_publicos:
                 preco = preco_em(precos_publicos[tkr], d)
             if preco is None:
-                preco = preco_em(precos_manuais.get(tkr, {}), d, max_lookback_dias=60)
+                preco = preco_em(precos_manuais.get(tkr, {}), d, max_lookback_dias=lookback_preco_manual(familia))
             if familia in AGREGADO_PRIVADO:
                 valor_pos = preco if preco else 0
             elif p.qtd > 1e-9:
