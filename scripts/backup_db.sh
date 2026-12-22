@@ -1,7 +1,7 @@
 #!/bin/bash
 # backup_db.sh — Backup do PostgreSQL para Cloud Storage.
 # Usa pg_dump via postgres container; upload direto para GCS.
-# Cron: 0 22 * * * /home/marciiinho84/carteira-web/scripts/backup_db.sh >> /home/marciiinho84/logs/backup.log 2>&1
+# Cron (root): 30 3 * * * /home/marciiinho84/carteira-web/scripts/backup_db.sh >> .../data/backup.log 2>&1
 
 set -euo pipefail
 

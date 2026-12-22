@@ -8,7 +8,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     postgresql-client \
     curl \
-    git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
@@ -21,10 +20,13 @@ COPY scripts/generate_build_info.py ./scripts/generate_build_info.py
 
 RUN mkdir -p /app/carteira_clean_web/logs
 
-# Captura o commit git rodando nesta imagem (usado por GET /api/status/deploy).
-# O .git é copiado só para esta etapa e removido em seguida — não fica na imagem final.
-COPY .git/ ./.git/
-RUN python3 scripts/generate_build_info.py && rm -rf .git
+# Commit desta imagem (GET /api/status/deploy), informado por quem monta. Fica no
+# fim: muda a cada publicação e não pode invalidar o cache das etapas acima.
+ARG GIT_COMMIT_HASH=desconhecido
+ARG GIT_COMMIT_DATE=desconhecida
+ARG GIT_COMMIT_MESSAGE=
+RUN GIT_COMMIT_HASH="$GIT_COMMIT_HASH" GIT_COMMIT_DATE="$GIT_COMMIT_DATE" \
+    GIT_COMMIT_MESSAGE="$GIT_COMMIT_MESSAGE" python3 scripts/generate_build_info.py
 
 CMD ["python3", "-m", "uvicorn", "carteira_clean_web.backend.api.main:app", \
      "--host", "0.0.0.0", "--port", "8000", "--log-level", "warning"]

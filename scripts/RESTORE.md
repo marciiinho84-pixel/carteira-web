@@ -80,3 +80,18 @@ O banco está no GCS, mas o arquivo `.env` (senhas e chaves) só existe na VM e
 no snapshot de disco manual. Numa VM nova: clonar o repo, recriar o `.env`
 (o `POSTGRES_PASSWORD` pode ser um novo), `docker compose up -d postgres`,
 restaurar o dump (passo 4 acima) e subir o resto.
+
+## Voltar o app para a versão anterior
+
+Cada publicação guarda a versão que estava no ar com a etiqueta `anterior`. Na VM:
+
+```bash
+cd ~/carteira-web
+sudo docker tag minha-carteira:anterior minha-carteira:latest
+sudo docker tag carteira-web-nextjs:anterior carteira-web-nextjs:latest
+sudo docker compose up -d --no-build
+```
+
+As migrações só acrescentam tabelas e colunas, então a versão anterior funciona
+com o banco novo. Só restaure o banco se os **dados** estiverem errados: a
+publicação faz um backup logo antes de trocar a versão.

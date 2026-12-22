@@ -1,8 +1,18 @@
 name: Deploy to GCP VM
 
+# Ramos ensaio/** testam e montam as imagens, sem publicar.
 on:
   push:
-    branches: [master]
+    branches: [master, "ensaio/**"]
+
+# Duas publicações ao mesmo tempo deixariam a VM entre duas versões.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGEM_APP: ghcr.io/${{ github.repository_owner }}/carteira-app
+  IMAGEM_WEB: ghcr.io/${{ github.repository_owner }}/carteira-nextjs
 
 jobs:
   testes:
@@ -21,20 +31,66 @@ jobs:
       # test_ui_usabilidade precisa do app no ar (Playwright) — roda à parte
       - run: python -m pytest -q --ignore=tests/test_ui_usabilidade.py
 
-  deploy:
-    name: Build & Deploy
+  # A VM tem 2 GB: montar nela levou mais de 45 min e derrubou o app em
+  # 22/12/2026. As imagens são montadas aqui e a VM só baixa.
+  imagens:
+    name: Montar imagens
     needs: testes   # teste quebrado não chega em produção
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - id: commit
+        run: |
+          echo "data=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+          echo "assunto=$(git log -1 --format=%s)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: App (backend, cron, mcp, streamlit)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGEM_APP }}:${{ github.sha }}
+          build-args: |
+            GIT_COMMIT_HASH=${{ github.sha }}
+            GIT_COMMIT_DATE=${{ steps.commit.outputs.data }}
+            GIT_COMMIT_MESSAGE=${{ steps.commit.outputs.assunto }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
+      - name: Telas (Next.js)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGEM_WEB }}:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://minhacarteira.duckdns.org/api/v1
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    name: Publicar na VM
+    needs: imagens
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     permissions:
       contents: read
+      packages: read
       id-token: write   # obrigatório para Workload Identity Federation
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Autenticar no GCP (Workload Identity — sem chave JSON)
         uses: google-github-actions/auth@v2
         with:
@@ -62,27 +118,57 @@ jobs:
                 echo 'BRAVE_API_KEY=$BRAVE_KEY' | sudo tee -a \$ENV_FILE > /dev/null; \
               fi"
 
-      - name: Deploy na VM via IAP tunnel
+      # Tudo que pode falhar (baixar, backup) vem antes de trocar os containers.
+      # As imagens baixadas recebem os nomes que o docker-compose.yml já usa.
+      - name: Baixar e trocar a versão na VM
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          gcloud compute ssh carteira-clean \
-            --zone=us-central1-a \
-            --tunnel-through-iap \
-            --quiet \
-            --command="set -e && \
-              sudo git -C /home/marciiinho84/carteira-web pull origin master && \
-              sudo docker compose -f /home/marciiinho84/carteira-web/docker-compose.yml build && \
-              sudo docker container prune -f && \
-              sudo docker compose -f /home/marciiinho84/carteira-web/docker-compose.yml up -d --remove-orphans && \
-              echo DEPLOY_OK" | tee /tmp/deploy_ssh_output.log
-
-          # gcloud compute ssh --command já teve casos conhecidos de devolver exit
-          # code 0 mesmo com falha do comando remoto (bug de alocação de pty/proxy
-          # do IAP tunnel) — não confiar só no exit code do step. DEPLOY_OK só é
-          # impresso depois que git pull + build + up -d encadeados com `&&`
-          # terminam com sucesso, então a ausência dele no stdout é o sinal
-          # confiável de que o deploy remoto falhou, mesmo com o step "verde".
-          if ! grep -qx "DEPLOY_OK" /tmp/deploy_ssh_output.log; then
-            echo "::error::DEPLOY_OK não apareceu na saída do gcloud compute ssh — o deploy remoto pode ter falhado apesar do exit code do step. Veja o log acima."
+          cat > remoto.sh <<'FIM'
+          set -euo pipefail
+          DIR=/home/marciiinho84/carteira-web
+          # config temporária: o token do GitHub não fica gravado na VM
+          CFG=$(mktemp -d)
+          trap 'rm -rf "$CFG" /tmp/publicar.sh' EXIT
+          docker --config "$CFG" login ghcr.io -u "$1" --password-stdin
+          docker --config "$CFG" pull -q "$2"
+          docker --config "$CFG" pull -q "$3"
+          /bin/bash $DIR/scripts/backup_db.sh
+          git -C $DIR pull --ff-only origin master
+          cd $DIR
+          # versão em uso agora, para voltar atrás (ver scripts/RESTORE.md)
+          docker tag minha-carteira:latest minha-carteira:anterior
+          docker tag carteira-web-nextjs:latest carteira-web-nextjs:anterior
+          docker tag "$2" minha-carteira:latest
+          docker tag "$3" carteira-web-nextjs:latest
+          docker compose up -d --no-build --remove-orphans
+          docker compose exec -T backend alembic upgrade head
+          docker rmi "$2" "$3" >/dev/null
+          docker image prune -f
+          echo DEPLOY_OK
+          FIM
+          SCRIPT=$(base64 -w0 remoto.sh)
+          printf '%s' "$TOKEN" | gcloud compute ssh carteira-clean \
+            --zone=us-central1-a --tunnel-through-iap --quiet \
+            --command="echo $SCRIPT | base64 -d > /tmp/publicar.sh && sudo bash /tmp/publicar.sh '${{ github.actor }}' '$IMAGEM_APP:${{ github.sha }}' '$IMAGEM_WEB:${{ github.sha }}'" \
+            | tee deploy.log
+          # `gcloud compute ssh --command` já devolveu exit code 0 com o comando
+          # remoto falhando; só DEPLOY_OK no fim da saída confirma.
+          if ! grep -qx "DEPLOY_OK" deploy.log; then
+            echo "::error::DEPLOY_OK não apareceu — a publicação na VM pode ter falhado. Veja o log acima."
             exit 1
           fi
+
+      - name: Conferir de fora
+        run: |
+          for i in $(seq 20); do
+            V=$(curl -s -m 15 https://minhacarteira.duckdns.org/api/status/deploy | grep -o "${{ github.sha }}" || true)
+            T=$(curl -s -o /dev/null -m 15 -w '%{http_code}' https://minhacarteira.duckdns.org/login || true)
+            P=$(curl -s -o /dev/null -m 15 -w '%{http_code}' https://minhacarteira.duckdns.org/api/v1/eventos || true)
+            echo "versao=${V:-antiga} telas=$T api_sem_login=$P"
+            [ -n "$V" ] && [ "$T" = 200 ] && [ "$P" = 401 ] && exit 0
+            sleep 15
+          done
+          echo "::error::Versão nova, telas no ar e API fechada não se confirmaram em 5 min"
+          exit 1
