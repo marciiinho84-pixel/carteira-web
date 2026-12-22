@@ -30,9 +30,10 @@ _HEADERS = {"User-Agent": "curl/7.68.0"}
 _TIMEOUT = 60
 
 # Categoria do IPE (normalizada: strip + lower) → tipo em eventos_corporativos.
+# O Calendário de Eventos não entra aqui: a data do CSV é 31/12 do ano de
+# referência, não a do evento. As datas reais de balanço vêm de dentro do
+# documento (documentos_cvm.atualizar_agenda).
 _CATEGORIAS_ALVO = {
-    "calendário de eventos corporativos": "CALENDARIO_EVENTO",
-    "calendario de eventos corporativos": "CALENDARIO_EVENTO",
     "fato relevante": "FATO_RELEVANTE",
     "aviso aos acionistas": "AVISO_ACIONISTAS",
 }
@@ -40,7 +41,7 @@ _CATEGORIAS_ALVO = {
 _CANDIDATOS_COLUNA = {
     "cnpj": ["cnpj_companhia", "cnpj_cia", "cnpj"],
     "categoria": ["categoria"],
-    "data": ["data_referencia", "data_entrega"],
+    "data": ["data_entrega", "data_referencia"],
     "assunto": ["assunto", "especie", "tipo"],
 }
 
@@ -118,7 +119,7 @@ def popular_cnpj_ativos(tickers: list[str]) -> dict:
 
 def coletar_eventos_ipe(ano: int | None = None) -> dict:
     """Baixa o IPE da CVM do ano dado (default: ano corrente), filtra
-    Calendário de Eventos/Fato Relevante/Aviso aos Acionistas, casa por CNPJ
+    Fato Relevante/Aviso aos Acionistas, casa por CNPJ
     com ativos.cnpj_cvm e faz UPSERT (delete+insert por ticker,
     fonte='cvm_ipe') em eventos_corporativos."""
     with registrar_job_run("eventos_ipe_cvm") as job:
@@ -178,7 +179,8 @@ def coletar_eventos_ipe(ano: int | None = None) -> dict:
 
         n = 0
         with get_session() as db:
-            for ticker, linhas in por_ticker.items():
+            for ticker in cnpj_ticker.values():
+                linhas = por_ticker.get(ticker, [])
                 db.query(EventoCorporativo).filter(
                     EventoCorporativo.ticker == ticker,
                     EventoCorporativo.fonte == "cvm_ipe",

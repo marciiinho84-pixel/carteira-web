@@ -639,7 +639,8 @@ class ObservacaoFeed(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "categoria IN ('ALERTA','TESE','IPS','TECNICO','FUNDAMENTALISTA','NOTICIA','MACRO')",
+            "categoria IN ('ALERTA','TESE','IPS','TECNICO','FUNDAMENTALISTA','NOTICIA','MACRO',"
+            "'DOCUMENTO','RSI','ALVO')",
             name="ck_observacoes_feed_categoria",
         ),
         Index("ix_observacoes_feed_visto", "visualizado_em"),
@@ -656,6 +657,53 @@ class ObservacaoFeed(Base):
             "criado_em": self.criado_em.isoformat() if self.criado_em else None,
             "visualizado_em": self.visualizado_em.isoformat() if self.visualizado_em else None,
         }
+
+
+class EmpresaCVM(Base):
+    """Mapa oficial ticker → empresa (Formulário Cadastral da CVM)."""
+    __tablename__ = "empresas_cvm"
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    ticker        = Column(Text, nullable=False)
+    cnpj          = Column(Text, nullable=False)
+    codigo_cvm    = Column(Text, nullable=False)
+    nome          = Column(Text, nullable=True)
+    atualizado_em = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("ticker", name="uq_empresas_cvm_ticker"),
+        Index("ix_empresas_cvm_codigo", "codigo_cvm"),
+    )
+
+
+class DocumentoCVM(Base):
+    """Documento entregue à CVM por empresa da carteira ou da watchlist.
+
+    `entregue_em` está no horário de Brasília (como a CVM publica).
+    fonte: 'rad' (consulta em minutos) ou 'ipe' (arquivo semanal, plano B —
+    nesse caso sem hora, gravada como 00:00).
+    """
+    __tablename__ = "documentos_cvm"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    ticker      = Column(Text, nullable=False)
+    protocolo   = Column(Text, nullable=False)
+    versao      = Column(Integer, nullable=False)
+    categoria   = Column(Text, nullable=False)
+    tipo        = Column(Text, nullable=True)
+    especie     = Column(Text, nullable=True)
+    assunto     = Column(Text, nullable=True)
+    referencia  = Column(Text, nullable=True)
+    entregue_em = Column(DateTime, nullable=False)
+    url         = Column(Text, nullable=False)
+    fonte       = Column(Text, nullable=False)
+    coletado_em = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("ticker", "protocolo", "versao", name="uq_documentos_cvm_doc"),
+        CheckConstraint("fonte IN ('rad','ipe')", name="ck_documentos_cvm_fonte"),
+        Index("ix_documentos_cvm_ticker_entrega", "ticker", "entregue_em"),
+    )
 
 
 class VarreduraEstado(Base):

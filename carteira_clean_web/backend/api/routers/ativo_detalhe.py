@@ -156,3 +156,12 @@ async def ativo_grafico(
             return {"erro": str(e)}
 
     return await loop.run_in_executor(None, _gen)
+
+
+@router.get("/ativos/{ticker}/cotacao")
+async def ativo_cotacao(ticker: str, _email: Annotated[str, Depends(require_auth)]):
+    """Preço mais recente do Yahoo com o horário da bolsa (~15 min de atraso)."""
+    from carteira_clean_web.backend.mcp.tools.portfolio import fn_obter_cotacao
+
+    c = await asyncio.to_thread(fn_obter_cotacao, ticker.upper())
+    return {k: c.get(k) for k in ("preco_atual", "variacao_dia_pct", "horario_cotacao", "atraso_minutos", "erro")}

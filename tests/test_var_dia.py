@@ -22,7 +22,7 @@ import sys
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
@@ -61,7 +61,7 @@ def _chamar_posicoes(precos_pub, hoje):
     with patch("carteira_clean_web.backend.api.routers.resultados.engine_cache") as mc:
         mc.esta_calculado.return_value = True
         mc.get_estado.return_value = _estado(precos_pub, hoje)
-        resultado = posicoes()
+        resultado = posicoes(db=MagicMock())
     return next(r for r in resultado if r.ticker == "WEGE3")
 
 

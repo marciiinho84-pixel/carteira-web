@@ -7,7 +7,7 @@ obter_cotacao busca dados ao vivo via yfinance com cache local de 15 min.
 
 import re
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -400,6 +400,11 @@ def fn_obter_cotacao(ticker: str) -> dict:
                 "maximo_52s": round(float(info.get("fiftyTwoWeekHigh") or 0), 2),
                 "volume_dia": int(info.get("regularMarketVolume") or 0),
                 "mercado_aberto": info.get("marketState") == "REGULAR",
+                "horario_cotacao": (
+                    datetime.fromtimestamp(info["regularMarketTime"], timezone.utc).isoformat()
+                    if info.get("regularMarketTime") else None
+                ),
+                "atraso_minutos": info.get("exchangeDataDelayedBy"),
             }
             _salvar_no_cache(ticker_yf, dados_mercado)
 
@@ -444,6 +449,8 @@ def fn_obter_cotacao(ticker: str) -> dict:
         maximo_52s=dados_mercado["maximo_52s"],
         volume_dia=dados_mercado["volume_dia"],
         mercado_aberto=dados_mercado["mercado_aberto"],
+        horario_cotacao=dados_mercado.get("horario_cotacao"),
+        atraso_minutos=dados_mercado.get("atraso_minutos"),
         minha_posicao=minha_pos,
         cache_idade_minutos=cache_idade,
     )
@@ -650,16 +657,15 @@ def fn_consultar_fundamentos(tickers: list[str] | None = None) -> dict:
     finally:
         session.close()
 
-    # Agrupa por ticker
+    # Agrupa por ticker. A data mostrada é a do indicador MAIS recente: um que
+    # parou de ser coletado não pode fazer os demais parecerem antigos.
     por_ticker: dict[str, dict] = {}
-    for row in rows:
+    for row in sorted(rows, key=lambda r: r.fetched_at):
         t = row.ticker
-        if t not in por_ticker:
-            por_ticker[t] = {
-                "ticker": t,
-                "data_referencia": str(row.data_referencia),
-                "fetched_at": row.fetched_at.strftime("%Y-%m-%d %H:%M"),
-            }
+        por_ticker.setdefault(t, {"ticker": t}).update(
+            data_referencia=str(row.data_referencia),
+            fetched_at=row.fetched_at.strftime("%Y-%m-%d %H:%M"),
+        )
         por_ticker[t][row.indicador] = row.valor
 
     # Tickers sem dados no DB → fallback live + persiste

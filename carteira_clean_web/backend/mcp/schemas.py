@@ -58,6 +58,8 @@ class ResultadoCotacao(BaseModel):
     maximo_52s: float
     volume_dia: int
     mercado_aberto: bool
+    horario_cotacao: Optional[str] = None  # ISO UTC, informado pela bolsa
+    atraso_minutos: Optional[int] = None
     minha_posicao: MinhaPosicao
     cache_idade_minutos: int
     erro: Optional[str] = None

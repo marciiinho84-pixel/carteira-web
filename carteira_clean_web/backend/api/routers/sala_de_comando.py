@@ -255,7 +255,7 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
                         tkr = a.get("ticker")
                         if tkr and tkr not in ativos_relacionados:
                             ativos_relacionados.append(tkr)
-                elif o.categoria == "NOTICIA":
+                elif o.categoria in ("NOTICIA", "DOCUMENTO"):
                     url = extra.get("url")
             except (json.JSONDecodeError, TypeError, AttributeError):
                 pass
@@ -266,7 +266,9 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
             "ativos_relacionados": ativos_relacionados,
             "conteudo":            o.conteudo,
             "url":                 url,
-            "criado_em":           o.criado_em.isoformat() if o.criado_em else None,
+            # gravado em UTC sem fuso: o "Z" evita que o navegador leia como hora
+            # local e mostre o aviso 3 h adiantado
+            "criado_em":           o.criado_em.isoformat() + "Z" if o.criado_em else None,
         })
     return result
 

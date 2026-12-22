@@ -97,7 +97,10 @@ export type CategoriaObservacao =
   | "TECNICO"
   | "FUNDAMENTALISTA"
   | "NOTICIA"
-  | "MACRO";
+  | "MACRO"
+  | "DOCUMENTO"
+  | "RSI"
+  | "ALVO";
 
 export type Observacao = {
   id: number;

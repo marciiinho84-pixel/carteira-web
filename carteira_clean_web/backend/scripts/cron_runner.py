@@ -9,7 +9,8 @@ Uso:
         Roda o loop de agendamento (usado pelo serviço `cron`).
     python3 -m carteira_clean_web.backend.scripts.cron_runner --job <nome>
         Roda 1 job manualmente e sai — usado no backfill inicial e em debug.
-        Jobs: cotacoes, taxonomia, fundamentos_peers, eventos_ipe, noticias
+        Jobs: cotacoes, taxonomia, fundamentos_peers, eventos_ipe, noticias,
+              documentos_rad, avisos_rsi
 
 Agenda (todos os horários em UTC):
     cotacoes           21:30 diário
@@ -18,6 +19,8 @@ Agenda (todos os horários em UTC):
     eventos_ipe        domingo 11:00
     noticias           12:00 e 22:30 diário
     observacoes_feed   12:30 diário (pré-abertura B3, pregão abre 13:00 UTC)
+    documentos_rad     a cada 15 min, dias úteis, 11:00–02:45
+    avisos_rsi         a cada 30 min, dias úteis, 13:20–21:50
 """
 import argparse
 
@@ -33,8 +36,10 @@ _BACKEND_URL = "http://backend:8000"
 def _tickers_carteira() -> list[str]:
     from carteira_clean_web.backend.api import cache as engine_cache
 
-    if not engine_cache.esta_calculado():
-        engine_cache.carregar_disco()
+    # Sempre relê: o cron fica semanas no ar e o cache é regravado pelo backend.
+    # Carregar só na 1ª vez deixava ativo comprado depois do deploy invisível
+    # para notícias, eventos e avisos.
+    engine_cache.carregar_disco()
     if not engine_cache.esta_calculado():
         log.warning("_tickers_carteira: cache vazio (nenhum cálculo ainda feito)")
         return []
@@ -99,12 +104,56 @@ def job_fundamentos_peers():
 def job_eventos_ipe():
     """Preenche ativos.cnpj_cvm (via brapi summaryProfile) antes de coletar
     — sem CNPJ cadastrado o join do IPE CVM não casa nada com nenhum ticker."""
+    from carteira_clean_web.backend.engine.documentos_cvm import atualizar_mapa_cvm, conferencia_semanal
     from carteira_clean_web.backend.engine.eventos_cvm import coletar_eventos_ipe, popular_cnpj_ativos
 
+    # Mapa oficial da CVM primeiro; a brapi só completa o que ele não tiver.
+    try:
+        atualizar_mapa_cvm()
+    except Exception:
+        log.exception("eventos_ipe: mapa oficial da CVM indisponível — segue com o cadastro atual")
     tickers = _tickers_carteira()
     if tickers:
         popular_cnpj_ativos(tickers)
     coletar_eventos_ipe()
+    conferencia_semanal()
+
+
+def job_documentos_rad():
+    """Documentos da CVM entregues desde a última rodada → Sala de Comando."""
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.documentos_cvm import (
+        RadIndisponivel, coletar_documentos_rad, falhas_seguidas,
+    )
+    from carteira_clean_web.backend.engine.varredura_feed import (
+        avisar_fonte_documentos, rodar_varredura_documentos,
+    )
+
+    erro = None
+    try:
+        coletar_documentos_rad(_tickers_carteira())
+    except RadIndisponivel as e:
+        # captcha ou mudança de formato: não insiste nem contorna — avisa o usuário
+        erro = str(e)
+        log.error(f"documentos_rad: {erro}")
+    except Exception as e:
+        # falha de rede passageira não vira aviso; duas horas seguidas, sim
+        log.exception("documentos_rad: falha na coleta")
+        if falhas_seguidas() < 8:
+            return
+        erro = f"site da CVM sem resposta — {type(e).__name__}"
+    with get_session() as db:
+        avisar_fonte_documentos(db, erro)
+        rodar_varredura_documentos(db)
+
+
+def job_avisos_rsi():
+    """Avisos de RSI 30/70 e de preço-alvo da watchlist → Sala de Comando."""
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.varredura_feed import rodar_varredura_rsi
+
+    with get_session() as db:
+        rodar_varredura_rsi(db)
 
 
 def job_noticias():
@@ -134,6 +183,8 @@ _JOBS = {
     "eventos_ipe": job_eventos_ipe,
     "noticias": job_noticias,
     "observacoes_feed": job_observacoes_feed,
+    "documentos_rad": job_documentos_rad,
+    "avisos_rsi": job_avisos_rsi,
 }
 
 
@@ -150,10 +201,19 @@ def serve():
     sched.add_job(job_noticias, CronTrigger(hour=12), id="noticias_meio_dia", misfire_grace_time=1800)
     sched.add_job(job_noticias, CronTrigger(hour=22, minute=30), id="noticias_noite", misfire_grace_time=1800)
     sched.add_job(job_observacoes_feed, CronTrigger(hour=12, minute=30), id="observacoes_feed_diario", misfire_grace_time=1800)
+    # 08:00–23:45 de Brasília, dias úteis (há empresa que entrega depois das 20h).
+    # O que chegar fora disso entra na primeira rodada seguinte.
+    for ident, horas, dias in (("dia", "11-23", "mon-fri"), ("noite", "0-2", "tue-sat")):
+        sched.add_job(job_documentos_rad, CronTrigger(day_of_week=dias, hour=horas, minute="*/15"),
+                      id=f"documentos_rad_{ident}", misfire_grace_time=600)
+    # Pregão: 10:00–18:00 de Brasília. Yahoo tem ~15 min de atraso, daí o :20/:50.
+    sched.add_job(job_avisos_rsi, CronTrigger(day_of_week="mon-fri", hour="13-21", minute="20,50"),
+                  id="avisos_rsi", misfire_grace_time=600)
     log.info(
         "cron_runner: agendado (UTC) — cotacoes 21:30 diário | taxonomia dom 9h | "
         "fundamentos_carteira dom 8h | fundamentos_peers dom 10h | eventos_ipe dom 11h | "
-        "noticias 12h e 22:30 diário | observacoes_feed 12:30 diário"
+        "noticias 12h e 22:30 diário | observacoes_feed 12:30 diário | "
+        "documentos_rad a cada 15 min (dias úteis, 8h–24h BRT) | avisos_rsi a cada 30 min no pregão"
     )
     sched.start()
 

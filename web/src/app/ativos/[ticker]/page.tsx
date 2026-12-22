@@ -62,6 +62,13 @@ interface AtivoData {
   };
 }
 
+interface Cotacao {
+  preco_atual?: number | null;
+  variacao_dia_pct?: number | null;
+  horario_cotacao?: string | null;
+  atraso_minutos?: number | null;
+}
+
 interface Tese {
   id: number;
   ticker: string;
@@ -144,6 +151,55 @@ function GraficoTecnico({ ticker }: { ticker: string }) {
     );
   }
   return null;
+}
+
+/** "17:24", ou "22/12 17:24" quando a cotação não é de hoje (horário de Brasília). */
+function horario(iso: string): string {
+  const tz = { timeZone: "America/Sao_Paulo" } as const;
+  const d = new Date(iso);
+  const hora = d.toLocaleTimeString("pt-BR", { ...tz, hour: "2-digit", minute: "2-digit" });
+  const dia = d.toLocaleDateString("pt-BR", { ...tz, day: "2-digit", month: "2-digit" });
+  const hoje = new Date().toLocaleDateString("pt-BR", { ...tz, day: "2-digit", month: "2-digit" });
+  return dia === hoje ? hora : `${dia} ${hora}`;
+}
+
+function CotacaoAtual({ ticker, refreshKey }: { ticker: string; refreshKey: number }) {
+  const [cot, setCot] = useState<Cotacao | null>(null);
+  const negociadoNaB3 = /^[A-Z0-9]{4}\d{1,2}$/.test(ticker);
+
+  useEffect(() => {
+    if (!negociadoNaB3) return;
+    let ativo = true;
+    apiFetch<Cotacao>(`/ativos/${ticker}/cotacao`)
+      .then((c) => { if (ativo) setCot(c); })
+      .catch(() => {}); // sem cotação, o atalho continua disponível
+    return () => { ativo = false; };
+  }, [ticker, refreshKey, negociadoNaB3]);
+
+  if (!negociadoNaB3) return null;
+  return (
+    <div className="flex items-baseline gap-3 flex-wrap mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
+      {cot?.preco_atual != null && (
+        <span>
+          Cotação{" "}
+          <strong style={{ color: "var(--text-primary)", fontFamily: "var(--font-plex-mono)" }}>
+            {brl(cot.preco_atual)}
+          </strong>
+          {cot.horario_cotacao && ` às ${horario(cot.horario_cotacao)}`}
+          {cot.atraso_minutos ? ` · atraso de ~${cot.atraso_minutos} min` : ""}
+        </span>
+      )}
+      <a
+        href={`https://br.tradingview.com/chart/?symbol=${encodeURIComponent(`BMFBOVESPA:${ticker}`)}`}
+        target="_blank"
+        rel="noreferrer"
+        className="hover:underline"
+        style={{ color: "var(--purple-accent)" }}
+      >
+        Abrir no TradingView ↗
+      </a>
+    </div>
+  );
 }
 
 export default function DetalheAtivo() {
@@ -256,6 +312,7 @@ export default function DetalheAtivo() {
                   {pos?.setor && (
                     <p className="text-xs mt-0.5" style={{ color: "var(--text-faint)" }}>{pos.setor}</p>
                   )}
+                  <CotacaoAtual key={ticker} ticker={ticker} refreshKey={refreshKey} />
                 </div>
                 {pos && (
                   <div className="flex flex-wrap gap-4">

@@ -128,18 +128,24 @@ def test_job_taxonomia_delega():
 def test_job_eventos_ipe_popula_cnpj_antes_de_coletar():
     with patch.object(cr, "_tickers_carteira", return_value=["ITUB3"]), \
          patch("carteira_clean_web.backend.engine.eventos_cvm.popular_cnpj_ativos") as mock_cnpj, \
+         patch("carteira_clean_web.backend.engine.documentos_cvm.atualizar_mapa_cvm"), \
+         patch("carteira_clean_web.backend.engine.documentos_cvm.conferencia_semanal") as mock_conf, \
          patch("carteira_clean_web.backend.engine.eventos_cvm.coletar_eventos_ipe") as mock_col:
         cr.job_eventos_ipe()
     mock_cnpj.assert_called_once_with(["ITUB3"])
+    mock_conf.assert_called_once()
     mock_col.assert_called_once()
 
 
 def test_job_eventos_ipe_sem_carteira_so_coleta():
     with patch.object(cr, "_tickers_carteira", return_value=[]), \
          patch("carteira_clean_web.backend.engine.eventos_cvm.popular_cnpj_ativos") as mock_cnpj, \
+         patch("carteira_clean_web.backend.engine.documentos_cvm.atualizar_mapa_cvm"), \
+         patch("carteira_clean_web.backend.engine.documentos_cvm.conferencia_semanal") as mock_conf, \
          patch("carteira_clean_web.backend.engine.eventos_cvm.coletar_eventos_ipe") as mock_col:
         cr.job_eventos_ipe()
     mock_cnpj.assert_not_called()
+    mock_conf.assert_called_once()
     mock_col.assert_called_once()
 
 
@@ -155,3 +161,13 @@ def test_tickers_carteira_le_do_cache():
     with patch("carteira_clean_web.backend.api.cache.esta_calculado", return_value=True), \
          patch("carteira_clean_web.backend.api.cache.get_estado", return_value=_mock_estado(["ITUB3", "PETR4"])):
         assert sorted(cr._tickers_carteira()) == ["ITUB3", "PETR4"]
+
+
+def test_tickers_carteira_rele_o_disco_mesmo_ja_carregado():
+    """O cron fica semanas no ar: sem reler, ativo comprado depois do deploy
+    nunca entrava em notícias/eventos."""
+    with patch("carteira_clean_web.backend.api.cache.esta_calculado", return_value=True), \
+         patch("carteira_clean_web.backend.api.cache.carregar_disco") as mock_disco, \
+         patch("carteira_clean_web.backend.api.cache.get_estado", return_value=_mock_estado(["MATD3"])):
+        cr._tickers_carteira()
+    mock_disco.assert_called_once()

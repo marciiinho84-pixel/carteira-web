@@ -28,6 +28,11 @@ NOTICIA é diferente: não é uma máquina de estados (cada notícia é um fato
 discreto), então a deduplicação usa a própria `observacoes_feed` — uma
 notícia (por id da tabela `noticias`, já deduplicada na ingestão) só entra
 uma vez, nunca mais.
+
+Varredura rápida (`rodar_varredura_documentos` / `rodar_varredura_rsi`), várias
+vezes por dia, separada das 7 categorias acima:
+  DOCUMENTO        — documentos_cvm, documento novo de carteira ou watchlist
+  RSI / ALVO       — avisos_rsi, cruzamento de 30/70 e preço-alvo da watchlist
 """
 from __future__ import annotations
 
@@ -38,7 +43,9 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from .constantes import COTIZADO_PUBLICO
-from ..db.models import Alerta, Noticia, ObservacaoFeed, Tese, VarreduraEstado
+from ..db.models import (
+    Alerta, DocumentoCVM, Noticia, ObservacaoFeed, Tese, VarreduraEstado, WatchlistItem,
+)
 
 log = logging.getLogger("varredura_feed")
 
@@ -333,6 +340,105 @@ def _varrer_macro(db: Session) -> int:
     return n
 
 
+# ─── Varredura rápida: documentos da CVM ─────────────────────────────────────
+
+# O que interrompe o usuário. O resto (atas, FRE, posição de administradores…)
+# fica guardado em documentos_cvm, sem aviso.
+_DOCS_AVISAM = (
+    "Fato Relevante", "Comunicado ao Mercado", "Aviso aos Acionistas",
+    "Dados Econômico-Financeiros", "Comunicação sobre Transação", "ITR", "DFP",
+)
+_DOCS_IGNORAR = ("Agente Fiduciário",)
+_JANELA_DOC_COLETA_DIAS = 3
+_JANELA_DOC_ENTREGA_DIAS = 7
+
+
+def _carregar_estado() -> dict:
+    from ..api import cache as engine_cache
+
+    # O cron é outro processo: o cache em disco é regravado pelo backend, então
+    # é relido a cada rodada para não usar posições antigas.
+    engine_cache.carregar_disco()
+    return engine_cache.get_estado() if engine_cache.esta_calculado() else {}
+
+
+def _tickers_watchlist(db: Session) -> set[str]:
+    return {t.upper() for (t,) in db.query(WatchlistItem.ticker).filter(WatchlistItem.ativo == 1).all()}
+
+
+def _varrer_documentos(db: Session, tickers: set[str]) -> int:
+    if not tickers:
+        return 0
+    agora = datetime.utcnow()
+    docs = (
+        db.query(DocumentoCVM)
+        .filter(
+            DocumentoCVM.ticker.in_(tickers),
+            DocumentoCVM.coletado_em >= agora - timedelta(days=_JANELA_DOC_COLETA_DIAS),
+            DocumentoCVM.entregue_em >= agora - timedelta(days=_JANELA_DOC_ENTREGA_DIAS),
+        )
+        .order_by(DocumentoCVM.entregue_em)
+        .all()
+    )
+    vistos = {
+        r for (r,) in db.query(ObservacaoFeed.referencia_id)
+        .filter(ObservacaoFeed.categoria == "DOCUMENTO",
+                ObservacaoFeed.referencia_id.in_([d.id for d in docs])).all()
+    }
+    n = 0
+    for d in docs:
+        if d.id in vistos or not d.categoria.startswith(_DOCS_AVISAM):
+            continue
+        if any(x in (d.tipo or "") for x in _DOCS_IGNORAR):
+            continue
+        titulo = d.assunto or d.especie or d.tipo
+        # 00:00 = veio do arquivo semanal, que não informa a hora
+        hora = f"{d.entregue_em:%d/%m %H:%M}" if d.entregue_em.time() != datetime.min.time() else f"{d.entregue_em:%d/%m}"
+        versao = f", versão {d.versao}" if d.versao > 1 else ""
+        _emitir(
+            db, "DOCUMENTO",
+            f"{d.ticker}: {d.categoria}" + (f" — {titulo}" if titulo else "") + f" (entregue à CVM em {hora}{versao})",
+            ativo=d.ticker, referencia_id=d.id,
+            fundamentos={"categoria": d.categoria, "tipo": d.tipo, "assunto": d.assunto,
+                         "entregue_em": d.entregue_em, "url": d.url, "protocolo": d.protocolo},
+        )
+        n += 1
+    return n
+
+
+def rodar_varredura_documentos(db: Session) -> int:
+    tickers = set(_tickers_rv_gerida(_carregar_estado())) | _tickers_watchlist(db)
+    n = _varrer_documentos(db, tickers)
+    db.commit()
+    return n
+
+
+def avisar_fonte_documentos(db: Session, erro: str | None) -> None:
+    """Avisa UMA vez quando a consulta rápida à CVM cai, e uma quando volta."""
+    nunca_rodou = (
+        db.query(VarreduraEstado.id).filter_by(categoria="ALERTA", chave="fonte:rad").first() is None
+    )
+    mudou = _transicionou(db, "ALERTA", "fonte:rad", "falha" if erro else "ok", {"falha", "ok"})
+    if mudou or (nunca_rodou and erro):
+        _emitir(
+            db, "ALERTA",
+            f"A consulta rápida de documentos da CVM parou ({erro}). Até voltar, os documentos "
+            "chegam só pelo arquivo semanal." if erro else
+            "A consulta rápida de documentos da CVM voltou a funcionar.",
+        )
+    db.commit()
+
+
+def rodar_varredura_rsi(db: Session) -> dict[str, int]:
+    from .avisos_rsi import varrer_rsi
+
+    estado = _carregar_estado()
+    posicoes = {t: estado["posicoes"][t] for t in _tickers_rv_gerida(estado)} if estado else {}
+    n = varrer_rsi(db, posicoes, _emitir)
+    db.commit()
+    return n
+
+
 # ─── Orquestrador ────────────────────────────────────────────────────────────
 
 def rodar_varredura(db: Session) -> dict[str, int]:
@@ -342,11 +448,7 @@ def rodar_varredura(db: Session) -> dict[str, int]:
     Cada categoria é isolada em try/except — falha em uma (ex.: yfinance fora
     do ar) não impede as demais de rodar.
     """
-    from ..api import cache as engine_cache
-
-    if not engine_cache.esta_calculado():
-        engine_cache.carregar_disco()
-    estado = engine_cache.get_estado() if engine_cache.esta_calculado() else {}
+    estado = _carregar_estado()
     tickers = _tickers_rv_gerida(estado) if estado else []
 
     resultado: dict[str, int] = {}

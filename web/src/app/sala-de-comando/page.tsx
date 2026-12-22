@@ -177,6 +177,9 @@ const CATEGORIA_META: Record<CategoriaObservacao, { label: string; color: string
   FUNDAMENTALISTA: { label: "📊 Fundamentalista", color: "var(--accent-strong)", bg: "rgba(193,95,60,0.12)",   border: "rgba(193,95,60,0.3)" },
   NOTICIA:         { label: "📰 Notícia",         color: "var(--purple-accent)", bg: "rgba(108,99,196,0.12)",  border: "rgba(108,99,196,0.3)" },
   MACRO:           { label: "🌍 Macro",           color: "var(--accent-strong)", bg: "rgba(193,95,60,0.12)",   border: "rgba(193,95,60,0.3)" },
+  DOCUMENTO:       { label: "📄 Documento CVM",   color: "var(--purple-accent)", bg: "rgba(108,99,196,0.12)",  border: "rgba(108,99,196,0.3)" },
+  RSI:             { label: "🎯 RSI",             color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
+  ALVO:            { label: "🎯 Preço-alvo",      color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
 };
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -366,7 +369,7 @@ export default function SalaDeComando() {
             <div className="px-5 pb-5 space-y-3">
               {!data?.observacoes?.length ? (
                 <p className="text-xs italic" style={{ color: "var(--text-faint)" }}>
-                  Nenhum fato novo desde a última varredura pré-abertura de mercado. Tudo tranquilo.
+                  Nenhum fato novo desde a última varredura. Tudo tranquilo.
                 </p>
               ) : (
                 data.observacoes.map((obs) => {
@@ -433,7 +436,7 @@ export default function SalaDeComando() {
                               className="text-[10px] hover:underline"
                               style={{ color: "var(--purple-accent)" }}
                             >
-                              Ler notícia ↗
+                              {obs.categoria === "DOCUMENTO" ? "Abrir documento ↗" : "Ler notícia ↗"}
                             </a>
                           )}
                         </div>

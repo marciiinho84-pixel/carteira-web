@@ -5,8 +5,25 @@ on:
     branches: [master]
 
 jobs:
+  testes:
+    name: Testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt pytest==8.4.2
+      # test_ui_usabilidade precisa do app no ar (Playwright) — roda à parte
+      - run: python -m pytest -q --ignore=tests/test_ui_usabilidade.py
+
   deploy:
     name: Build & Deploy
+    needs: testes   # teste quebrado não chega em produção
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

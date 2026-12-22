@@ -1,0 +1,206 @@
+"""
+engine/avisos_rsi.py — Avisos de RSI 30/70 e de preço-alvo da watchlist.
+
+Regra definida pelo usuário (22/12/2026):
+  RSI ≤ 30 → carteira E watchlist (zona de entrada)
+  RSI ≥ 70 → só carteira (zona de saída)
+  preço ≤ alvo → só watchlist
+
+Um aviso por cruzamento: depois de avisar, só volta a avisar se o RSI se
+afastar (acima de 35 / abaixo de 65) e cruzar de novo. O texto traz fatos
+(preço, MACD, fundamentos, tese, resultado); não recomenda compra ou venda.
+
+Preços do Yahoo, com ~15 min de atraso. Durante o pregão o candle do dia
+ainda está aberto, então o RSI pode mudar até o fechamento.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.orm import Session
+
+from .ingestao_utils import get_logger
+from .tecnico import _macd, _rsi
+from ..db.models import Fundamento, Tese, VarreduraEstado, WatchlistItem
+
+log = get_logger("avisos_rsi")
+
+RSI_ENTRADA, RSI_SAIDA = 30.0, 70.0
+_REARMA_ENTRADA, _REARMA_SAIDA = 35.0, 65.0
+_REARMA_ALVO = 1.03
+# RSI de 14 períodos com suavização de Wilder só estabiliza com histórico
+_MIN_CANDLES = 60
+
+# Fundamentos mínimos para o aviso de RSI 30. None = limite ainda não definido
+# pelo usuário → o aviso sai mostrando os números, sem filtrar.
+DIV_LIQ_EBITDA_MAX: float | None = None
+MARGEM_EBITDA_MIN: float | None = None  # em %, como na tabela fundamentos
+
+# BDRs de ETF com histórico curto no Yahoo: o RSI é calculado pelo fundo
+# original convertido em reais (proporção entre os dois conferida em 22/12/2026).
+_FUNDO_ORIGINAL = {"BURA39": "URA", "BAER39": "ITA", "BOTZ39": "BOTZ", "BSLV39": "SLV"}
+
+_BRT = ZoneInfo("America/Sao_Paulo")
+
+
+def _baixar_fechamentos(tickers: list[str]) -> dict[str, dict]:
+    """{ticker: {"closes": [...], "preco": último preço do próprio ativo,
+    "data": data do último candle, "via": fundo original ou None}}"""
+    import yfinance as yf
+
+    originais = {t: _FUNDO_ORIGINAL[t] for t in tickers if t in _FUNDO_ORIGINAL}
+    simbolos = [f"{t}.SA" for t in tickers] + sorted(set(originais.values()))
+    if originais:
+        simbolos.append("BRL=X")
+    df = yf.download(simbolos, period="1y", interval="1d", auto_adjust=True, progress=False)["Close"]
+
+    out: dict[str, dict] = {}
+    for t in tickers:
+        if f"{t}.SA" not in df:
+            continue
+        propria = df[f"{t}.SA"].dropna()
+        if propria.empty:
+            continue
+        serie, via = propria, None
+        if len(propria) < _MIN_CANDLES and t in originais:
+            via = originais[t]
+            serie = (df[via].dropna() * df["BRL=X"].ffill()).dropna()
+        if len(serie) < _MIN_CANDLES:
+            log.warning(f"rsi: {t} com só {len(serie)} candles — sem aviso")
+            continue
+        out[t] = {
+            "closes": [float(v) for v in serie], "preco": float(propria.iloc[-1]),
+            "data": propria.index[-1].date(), "via": via,
+        }
+    return out
+
+
+def _estado(db: Session, categoria: str, chave: str) -> VarreduraEstado:
+    row = db.query(VarreduraEstado).filter_by(categoria=categoria, chave=chave).first()
+    if row is None:
+        row = VarreduraEstado(categoria=categoria, chave=chave, valor="NEUTRO", atualizado_em=datetime.utcnow())
+        db.add(row)
+    return row
+
+
+def _proximo_estado(anterior: str, rsi: float) -> str:
+    if rsi <= RSI_ENTRADA:
+        return "ENTRADA"
+    if rsi >= RSI_SAIDA:
+        return "SAIDA"
+    if anterior == "ENTRADA" and rsi < _REARMA_ENTRADA:
+        return "ENTRADA"
+    if anterior == "SAIDA" and rsi > _REARMA_SAIDA:
+        return "SAIDA"
+    return "NEUTRO"
+
+
+def _num(v: float, casas: int = 2) -> str:
+    return f"{v:.{casas}f}".replace(".", ",")
+
+
+def _fundamentos(db: Session, ticker: str) -> dict[str, float | None]:
+    out = {}
+    for ind in ("DIV_LIQ_EBITDA", "MARGEM_EBITDA"):
+        row = (
+            db.query(Fundamento.valor)
+            .filter(Fundamento.ticker == ticker, Fundamento.indicador == ind, Fundamento.valor.isnot(None))
+            .order_by(Fundamento.fetched_at.desc())
+            .first()
+        )
+        out[ind] = row[0] if row else None
+    return out
+
+
+def _fundamentos_reprovam(f: dict[str, float | None]) -> bool:
+    """Só reprova com limite definido E dado existente — sem dado, o aviso sai
+    e o texto diz que falta."""
+    div, margem = f["DIV_LIQ_EBITDA"], f["MARGEM_EBITDA"]
+    return bool(
+        (DIV_LIQ_EBITDA_MAX is not None and div is not None and div > DIV_LIQ_EBITDA_MAX)
+        or (MARGEM_EBITDA_MIN is not None and margem is not None and margem < MARGEM_EBITDA_MIN)
+    )
+
+
+def _contexto(db: Session, ticker: str, d: dict, f: dict, pos) -> tuple[str, dict]:
+    macd, sinal, _ = _macd(d["closes"])
+    m, s = macd[-1], sinal[-1]
+    partes = [f"Preço R$ {_num(d['preco'])}"]
+    if m is not None and s is not None:
+        partes.append(f"MACD {'acima' if m > s else 'abaixo'} do sinal")
+    div, margem = f["DIV_LIQ_EBITDA"], f["MARGEM_EBITDA"]
+    if div is not None:
+        partes.append(f"dívida líq./EBITDA {_num(div, 1)}x")
+    if margem is not None:
+        partes.append(f"margem EBITDA {_num(margem, 1)}%")
+    if div is None and margem is None:
+        partes.append("sem fundamentos cadastrados")
+    tese = db.query(Tese.id).filter(Tese.ticker == ticker, Tese.status == "ATIVA").first()
+    partes.append("tese ativa" if tese else "sem tese registrada")
+    resultado = None
+    if pos is not None and pos.custo_medio:
+        resultado = (d["preco"] / pos.custo_medio - 1) * 100
+        partes.append(f"sua posição {resultado:+.1f}%".replace(".", ","))
+    if d["via"]:
+        partes.append(f"RSI calculado pelo fundo original ({d['via']})")
+    return " · ".join(partes), {
+        "preco": d["preco"], "macd": m, "macd_sinal": s, "resultado_pct": resultado,
+        "tese_ativa": bool(tese), "via": d["via"], **f,
+    }
+
+
+def varrer_rsi(db: Session, posicoes: dict, emitir, agora: datetime | None = None) -> dict[str, int]:
+    """posicoes: {ticker: posição} da carteira gerida em renda variável.
+    `emitir` é varredura_feed._emitir (injetado para evitar import circular)."""
+    agora = agora or datetime.now(_BRT)
+    watch = {w.ticker.upper(): w for w in db.query(WatchlistItem).filter(WatchlistItem.ativo == 1).all()}
+    tickers = sorted(set(posicoes) | set(watch))
+    n = {"RSI": 0, "ALVO": 0}
+    if not tickers:
+        return n
+    dados = _baixar_fechamentos(tickers)
+
+    for t in tickers:
+        d = dados.get(t)
+        if d is None or d["data"] != agora.date():
+            continue  # sem negócio hoje: o candle é antigo, não há cruzamento novo
+        rsi = _rsi(d["closes"])[-1]
+        f = _fundamentos(db, t)
+        pos = posicoes.get(t)
+        quando = f"(até {agora:%d/%m %H:%M}, preço com ~15 min de atraso)"
+
+        est = _estado(db, "RSI", f"rsi:{t}")
+        novo = _proximo_estado(est.valor, rsi)
+        if novo == "ENTRADA" and _fundamentos_reprovam(f):
+            log.info(f"rsi: {t} em {rsi:.1f}, mas abaixo dos fundamentos mínimos — sem aviso")
+            novo = est.valor if est.valor != "SAIDA" else "NEUTRO"
+        elif novo != est.valor and (novo == "ENTRADA" or (novo == "SAIDA" and pos is not None)):
+            texto, extra = _contexto(db, t, d, f, pos)
+            zona = "zona de entrada" if novo == "ENTRADA" else "zona de saída"
+            limite = "30 ou menos" if novo == "ENTRADA" else "70 ou mais"
+            onde = "carteira" if pos is not None else "watchlist"
+            emitir(
+                db, "RSI", f"{t}: RSI em {_num(rsi, 1)} ({limite}, {zona} da sua regra) · {onde} · {texto} {quando}",
+                ativo=t, fundamentos={"rsi": rsi, "zona": novo, "origem": onde, **extra},
+            )
+            n["RSI"] += 1
+        if novo != est.valor:
+            est.valor, est.atualizado_em = novo, datetime.utcnow()
+
+        w = watch.get(t)
+        if w is not None and w.preco_alvo:
+            # o alvo entra na chave: mudar o alvo rearma o aviso
+            est = _estado(db, "ALVO", f"alvo:{w.id}:{w.preco_alvo}")
+            if d["preco"] <= w.preco_alvo and est.valor != "ATINGIDO":
+                texto, extra = _contexto(db, t, d, f, pos)
+                emitir(
+                    db, "ALVO", f"{t}: atingiu seu preço-alvo de entrada de R$ {_num(w.preco_alvo)} · "
+                    f"RSI {_num(rsi, 1)} · {texto} {quando}",
+                    ativo=t, referencia_id=w.id, fundamentos={"rsi": rsi, "alvo": w.preco_alvo, **extra},
+                )
+                est.valor, est.atualizado_em = "ATINGIDO", datetime.utcnow()
+                n["ALVO"] += 1
+            elif d["preco"] > w.preco_alvo * _REARMA_ALVO and est.valor == "ATINGIDO":
+                est.valor, est.atualizado_em = "NEUTRO", datetime.utcnow()
+    return n
