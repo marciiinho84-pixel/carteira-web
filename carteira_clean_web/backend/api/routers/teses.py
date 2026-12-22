@@ -1,6 +1,6 @@
 """Router: CRUD de teses de investimento (Fatia 4)."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from carteira_clean_web.backend.api.deps import get_db
-from carteira_clean_web.backend.db.models import Tese
+from carteira_clean_web.backend.db.models import IndicadorCVM, Tese, TeseCriterio
+from carteira_clean_web.backend.engine import teses_criterios as tc
 
 router = APIRouter(tags=["teses"])
 
@@ -108,4 +109,105 @@ def excluir_tese(tese_id: int, db: Session = Depends(get_db)):
     if not t:
         raise HTTPException(status_code=404, detail="Tese não encontrada")
     db.delete(t)
+    db.commit()
+
+
+# ─── Critérios medidos ──────────────────────────────────────────────────────
+
+class CriterioCreate(BaseModel):
+    descricao: str
+    indicador: Optional[str] = None
+    regra: Optional[str] = None
+    limite: Optional[float] = None
+    periodos: int = 1
+
+
+class CriterioUpdate(BaseModel):
+    estado: Optional[str] = None  # ATIVO aprova, RECUSADO recusa
+    descricao: Optional[str] = None
+    limite: Optional[float] = None
+    periodos: Optional[int] = None
+
+
+def _resultados() -> dict[str, float]:
+    from carteira_clean_web.backend.api import cache as engine_cache
+
+    return tc.resultados_das_posicoes(engine_cache.get_estado()) if engine_cache.esta_calculado() else {}
+
+
+def _criterio_out(c: TeseCriterio, historico: list[dict]) -> dict:
+    nome, unidade, origem = tc.INDICADORES.get(c.indicador, (None, None, None))
+    return {
+        **c.to_dict(), "indicador_nome": nome, "unidade": unidade, "origem_dado": origem,
+        "valor_texto": tc.numero(c.valor_atual, c.indicador),
+        "limite_texto": tc.numero(c.limite, c.indicador) if c.limite is not None else None,
+        "historico": historico,
+    }
+
+
+@router.get("/teses/{tese_id}/criterios")
+def listar_criterios(tese_id: int, db: Session = Depends(get_db)):
+    t = db.get(Tese, tese_id)
+    if not t:
+        raise HTTPException(404, "Tese não encontrada")
+    historico: dict[str, list[dict]] = {}
+    for i in db.query(IndicadorCVM).filter_by(ticker=t.ticker).order_by(IndicadorCVM.periodo):
+        if i.valor is not None:
+            historico.setdefault(i.indicador, []).append(
+                {"periodo": i.periodo, "texto": tc.numero(i.valor, i.indicador)})
+    itens = (
+        db.query(TeseCriterio).filter(TeseCriterio.tese_id == tese_id, TeseCriterio.estado != "RECUSADO")
+        .order_by(TeseCriterio.id).all()
+    )
+    return {
+        "criterios": [_criterio_out(c, historico.get(c.indicador, [])[-5:]) for c in itens],
+        "indicadores": [{"codigo": k, "nome": n, "unidade": u, "origem": o} for k, (n, u, o) in tc.INDICADORES.items()],
+    }
+
+
+@router.post("/teses/{tese_id}/criterios", status_code=status.HTTP_201_CREATED)
+def criar_criterio(tese_id: int, body: CriterioCreate, db: Session = Depends(get_db)):
+    """Criado pelo próprio usuário: já nasce ativo."""
+    t = db.get(Tese, tese_id)
+    if not t:
+        raise HTTPException(404, "Tese não encontrada")
+    if not body.descricao.strip():
+        raise HTTPException(422, "Descreva o critério.")
+    erro = tc.validar(body.indicador, body.regra, body.limite, body.periodos)
+    if erro:
+        raise HTTPException(422, erro)
+    c = TeseCriterio(tese_id=tese_id, estado="ATIVO", origem="usuario", criado_em=datetime.utcnow(), **body.model_dump())
+    tc.medir(db, c, t.ticker, _resultados())
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    return _criterio_out(c, [])
+
+
+@router.patch("/teses/criterios/{criterio_id}")
+def atualizar_criterio(criterio_id: int, body: CriterioUpdate, db: Session = Depends(get_db)):
+    c = db.get(TeseCriterio, criterio_id)
+    if not c:
+        raise HTTPException(404, "Critério não encontrado")
+    if body.estado is not None and body.estado not in ("ATIVO", "RECUSADO"):
+        raise HTTPException(422, f"estado inválido: {body.estado}")
+    for campo, valor in body.model_dump(exclude_none=True).items():
+        setattr(c, campo, valor)
+    erro = tc.validar(c.indicador, c.regra, c.limite, c.periodos)
+    if erro:
+        db.rollback()
+        raise HTTPException(422, erro)
+    if c.estado == "ATIVO":
+        tc.medir(db, c, db.get(Tese, c.tese_id).ticker, _resultados())
+    db.commit()
+    db.refresh(c)
+    return _criterio_out(c, [])
+
+
+@router.delete("/teses/criterios/{criterio_id}", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_criterio(criterio_id: int, db: Session = Depends(get_db)):
+    c = db.get(TeseCriterio, criterio_id)
+    if not c:
+        raise HTTPException(404, "Critério não encontrado")
+    db.delete(c)
     db.commit()

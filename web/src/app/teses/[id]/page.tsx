@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
+import CriteriosTese from "./CriteriosTese";
 
 interface Tese {
   id: number;
@@ -190,11 +191,13 @@ export default function DetalheTese() {
               )}
               {tese.criterio_invalidacao && (
                 <div>
-                  <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--warning)" }}>⚠ Critério de Invalidação</h2>
+                  <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--warning)" }}>⚠ Critério de Invalidação (texto original)</h2>
                   <p className="text-sm leading-relaxed" style={{ color: "var(--warning)" }}>{tese.criterio_invalidacao}</p>
                 </div>
               )}
             </section>
+
+            <CriteriosTese key={tese.id} teseId={tese.id} ticker={tese.ticker} />
 
             {/* Edição inline */}
             <section

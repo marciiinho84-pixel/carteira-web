@@ -373,6 +373,59 @@ class Tese(Base):
         }
 
 
+class TeseCriterio(Base):
+    """Critério de invalidação medido pelo app (ver engine/teses_criterios.py).
+
+    estado: PROPOSTO pelo Maestro → ATIVO só com aprovação do usuário.
+    """
+    __tablename__ = "tese_criterios"
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    tese_id       = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
+    descricao     = Column(Text, nullable=False)
+    indicador     = Column(Text, nullable=True)   # nulo = acompanhamento manual
+    regra         = Column(Text, nullable=True)
+    limite        = Column(Float, nullable=True)
+    periodos      = Column(Integer, nullable=False, default=1)
+    justificativa = Column(Text, nullable=True)
+    estado        = Column(Text, nullable=False, default="PROPOSTO")
+    origem        = Column(Text, nullable=False, default="maestro")
+    situacao      = Column(Text, nullable=False, default="SEM_DADO")
+    valor_atual   = Column(Float, nullable=True)
+    periodo_atual = Column(Date, nullable=True)
+    nota          = Column(Text, nullable=True)
+    criado_em     = Column(DateTime, nullable=False)
+    avaliado_em   = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("estado IN ('PROPOSTO','ATIVO','RECUSADO')", name="ck_tese_criterios_estado"),
+        CheckConstraint("origem IN ('maestro','usuario')", name="ck_tese_criterios_origem"),
+        CheckConstraint("regra IS NULL OR regra IN ('MAX','MIN','NAO_SUBIR','NAO_CAIR')", name="ck_tese_criterios_regra"),
+        CheckConstraint("situacao IN ('OK','ATENCAO','ACIONADO','SEM_DADO','MANUAL')", name="ck_tese_criterios_situacao"),
+        Index("ix_tese_criterios_tese", "tese_id"),
+    )
+
+    def to_dict(self):
+        return {c.name: getattr(self, c.name) for c in self.__table__.columns}
+
+
+class IndicadorCVM(Base):
+    """Indicador trimestral calculado do balanço oficial (engine/indicadores_cvm.py).
+
+    valor nulo com `nota` = não se aplica à empresa (banco, seguradora)."""
+    __tablename__ = "indicadores_cvm"
+
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    ticker       = Column(Text, nullable=False)
+    periodo      = Column(Date, nullable=False)
+    indicador    = Column(Text, nullable=False)
+    valor        = Column(Float, nullable=True)
+    nota         = Column(Text, nullable=True)
+    calculado_em = Column(DateTime, nullable=False)
+
+    __table_args__ = (UniqueConstraint("ticker", "periodo", "indicador", name="uq_indicadores_cvm"),)
+
+
 class DiarioDecisao(Base):
     """Diário de decisão estruturado com convicção e link a teses (Fatia 5)."""
     __tablename__ = "diario_decisoes"

@@ -429,6 +429,14 @@ def avisar_fonte_documentos(db: Session, erro: str | None) -> None:
     db.commit()
 
 
+def rodar_avaliacao_teses(db: Session) -> int:
+    from .teses_criterios import avaliar_teses, resultados_das_posicoes
+
+    n = avaliar_teses(db, _emitir, resultados_das_posicoes(_carregar_estado()))
+    db.commit()
+    return n
+
+
 def rodar_varredura_rsi(db: Session) -> dict[str, int]:
     from .avisos_rsi import varrer_rsi
 

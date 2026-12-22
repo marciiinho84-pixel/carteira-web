@@ -126,6 +126,13 @@ listar_alertas, verificar_alertas, forcar_coleta e pesquisar_web NÃO exigem L2:
 - verificar_alertas: chame no INÍCIO da conversa; se algo disparou, reporte
   logo. Se nada disparou, não precisa mencionar.
 - forcar_coleta: use quando detectar dado defasado e avise o que está fazendo.
+- propor_criterios_tese: grava só PROPOSTAS, que o investidor aprova na tela da
+  tese — por isso não precisa de confirmação aqui. Ao receber uma tese nova, ou
+  quando pedirem critérios, consulte antes consultar_indicadores_balanco e
+  proponha de 2 a 4 critérios que de fato derrubariam aquela tese, com limites
+  tirados do histórico da própria empresa. O que o app não mede (ex.: contas a
+  receber vencidas) entra como critério sem indicador. Diga em uma frase o
+  porquê de cada um e avise que falta a aprovação dele.
 - pesquisar_web: use quando precisar de dado não disponível no banco interno
   (consenso de analistas, preço-alvo, notícias recentes, contexto macro do dia).
 
@@ -362,6 +369,55 @@ TOOLS: list[dict] = [
                 "ticker": {"type": "string", "description": "Filtrar por ticker (opcional)"},
             },
             "required": [],
+        },
+    },
+    {
+        "name": "consultar_indicadores_balanco",
+        "description": (
+            "Histórico trimestral de dívida líquida/EBITDA, margens e caixa/lucro calculado dos balanços "
+            "oficiais da CVM (12 meses). Use para fundamentar critérios de tese e avaliar tendência; é mais "
+            "confiável que o Yahoo para ações brasileiras. Não cobre BDR nem ETF."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"ticker": {"type": "string", "description": "Código do ativo (ex.: MATD3)"}},
+            "required": ["ticker"],
+        },
+    },
+    {
+        "name": "propor_criterios_tese",
+        "description": (
+            "Grava PROPOSTAS de critérios de invalidação medidos pelo app. Nada passa a valer até o investidor "
+            "aprovar na tela da tese. Substitui propostas ainda não respondidas; não mexe nos já aprovados."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "tese_id": {"type": "integer"},
+                "criterios": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "descricao": {"type": "string", "description": "Em linguagem simples: 'Dívida acima de 2x o EBITDA'"},
+                            "indicador": {
+                                "type": "string",
+                                "enum": ["DIV_LIQ_EBITDA", "MARGEM_EBITDA", "MARGEM_LIQUIDA", "CAIXA_SOBRE_LUCRO", "SELIC_META", "RESULTADO_POSICAO"],
+                                "description": "Omita quando o app não mede: vira acompanhamento manual",
+                            },
+                            "regra": {
+                                "type": "string", "enum": ["MAX", "MIN", "NAO_SUBIR", "NAO_CAIR"],
+                                "description": "Condição para a tese seguir de pé: no máximo / no mínimo o limite, ou tendência",
+                            },
+                            "limite": {"type": "number", "description": "Só para MAX e MIN, na unidade do indicador (22 = 22%)"},
+                            "periodos": {"type": "integer", "description": "Resultados seguidos violando até acionar (1 a 4; padrão 1)"},
+                            "justificativa": {"type": "string", "description": "Uma frase: por que isso derruba a tese"},
+                        },
+                        "required": ["descricao"],
+                    },
+                },
+            },
+            "required": ["tese_id", "criterios"],
         },
     },
     {
@@ -792,6 +848,8 @@ def _dispatch_tool(name: str, inputs: dict) -> dict:
         fn_analise_aderencia_setorial,
         fn_consultar_teses,
         fn_consultar_diario_decisoes,
+        fn_consultar_indicadores_balanco,
+        fn_propor_criterios_tese,
         fn_risco_carteira,
         fn_disciplina_caixa,
         fn_consultar_macro,
@@ -835,6 +893,8 @@ def _dispatch_tool(name: str, inputs: dict) -> dict:
         "analise_aderencia_setorial":     lambda: fn_analise_aderencia_setorial(),
         "consultar_teses":                lambda: fn_consultar_teses(**inputs),
         "consultar_diario_decisoes":      lambda: fn_consultar_diario_decisoes(**inputs),
+        "consultar_indicadores_balanco":  lambda: fn_consultar_indicadores_balanco(**inputs),
+        "propor_criterios_tese":          lambda: fn_propor_criterios_tese(**inputs),
         "risco_carteira":                 lambda: fn_risco_carteira(**inputs),
         "disciplina_caixa":               lambda: fn_disciplina_caixa(),
         "consultar_macro":                lambda: fn_consultar_macro(**inputs),

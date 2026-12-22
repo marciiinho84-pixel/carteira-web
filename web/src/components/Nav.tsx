@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -146,6 +146,11 @@ const LINKS = [
 
 export default function Nav() {
   const [collapsed, setCollapsed] = useState(false);
+  // no celular o menu aberto toma metade da tela: começa recolhido
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a largura só existe no navegador
+    if (window.innerWidth < 768) setCollapsed(true);
+  }, []);
   const pathname = usePathname();
   const { data: session } = useSession();
 

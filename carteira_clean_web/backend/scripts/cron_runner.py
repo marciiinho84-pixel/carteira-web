@@ -10,7 +10,7 @@ Uso:
     python3 -m carteira_clean_web.backend.scripts.cron_runner --job <nome>
         Roda 1 job manualmente e sai — usado no backfill inicial e em debug.
         Jobs: cotacoes, proventos, taxonomia, fundamentos_peers, eventos_ipe, noticias,
-              documentos_rad, avisos_rsi
+              documentos_rad, avisos_rsi, indicadores_cvm, criterios_teses
 
 Agenda (todos os horários em UTC):
     cotacoes           21:30 diário
@@ -18,6 +18,8 @@ Agenda (todos os horários em UTC):
     taxonomia          domingo 09:00  (fundamentos_peers depende dela — roda antes)
     fundamentos_peers  domingo 10:00
     eventos_ipe        domingo 11:00
+    indicadores_cvm    domingo 12:00
+    criterios_teses    22:00, dias úteis
     noticias           12:00 e 22:30 diário
     observacoes_feed   12:30 diário (pré-abertura B3, pregão abre 13:00 UTC)
     documentos_rad     a cada 15 min, dias úteis, 11:00–02:45
@@ -152,6 +154,22 @@ def job_documentos_rad():
         rodar_varredura_documentos(db)
 
 
+def job_indicadores_cvm():
+    """Indicadores trimestrais pelos balanços da CVM → critérios das teses."""
+    from carteira_clean_web.backend.engine.teses_criterios import coletar_indicadores
+
+    coletar_indicadores(_tickers_carteira())
+    job_criterios_teses()
+
+
+def job_criterios_teses():
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.varredura_feed import rodar_avaliacao_teses
+
+    with get_session() as db:
+        rodar_avaliacao_teses(db)
+
+
 def job_avisos_rsi():
     """Avisos de RSI 30/70 e de preço-alvo da watchlist → Sala de Comando."""
     from carteira_clean_web.backend.db.session import get_session
@@ -191,6 +209,8 @@ _JOBS = {
     "observacoes_feed": job_observacoes_feed,
     "documentos_rad": job_documentos_rad,
     "avisos_rsi": job_avisos_rsi,
+    "indicadores_cvm": job_indicadores_cvm,
+    "criterios_teses": job_criterios_teses,
 }
 
 
@@ -208,6 +228,10 @@ def serve():
     sched.add_job(job_noticias, CronTrigger(hour=12), id="noticias_meio_dia", misfire_grace_time=1800)
     sched.add_job(job_noticias, CronTrigger(hour=22, minute=30), id="noticias_noite", misfire_grace_time=1800)
     sched.add_job(job_observacoes_feed, CronTrigger(hour=12, minute=30), id="observacoes_feed_diario", misfire_grace_time=1800)
+    # A CVM republica os balanços aos domingos (~11h UTC); depende do mapa de eventos_ipe.
+    sched.add_job(job_indicadores_cvm, CronTrigger(day_of_week="sun", hour=12), id="indicadores_cvm_semanal", misfire_grace_time=3600)
+    # Depois do fechamento e do recálculo: Selic e resultado da posição mudam todo dia.
+    sched.add_job(job_criterios_teses, CronTrigger(day_of_week="mon-fri", hour=22), id="criterios_teses_diario", misfire_grace_time=3600)
     # 08:00–23:45 de Brasília, dias úteis (há empresa que entrega depois das 20h).
     # O que chegar fora disso entra na primeira rodada seguinte.
     for ident, horas, dias in (("dia", "11-23", "mon-fri"), ("noite", "0-2", "tue-sat")):
@@ -220,7 +244,7 @@ def serve():
         "cron_runner: agendado (UTC) — cotacoes 21:30 diário | proventos 10:30 diário | taxonomia dom 9h | "
         "fundamentos_carteira dom 8h | fundamentos_peers dom 10h | eventos_ipe dom 11h | "
         "noticias 12h e 22:30 diário | observacoes_feed 12:30 diário | "
-        "documentos_rad a cada 15 min (dias úteis, 8h–24h BRT) | avisos_rsi a cada 30 min no pregão"
+        "documentos_rad a cada 15 min (dias úteis, 8h–24h BRT) | avisos_rsi a cada 30 min no pregão | indicadores_cvm dom 12h | criterios_teses 22h dias úteis"
     )
     sched.start()
 

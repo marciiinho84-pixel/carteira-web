@@ -30,6 +30,8 @@ export async function apiFetch<T>(
     const detail = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(detail.detail ?? "Erro na API");
   }
+  // exclusões respondem 204, sem corpo: ler JSON daria erro com a operação já feita
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 

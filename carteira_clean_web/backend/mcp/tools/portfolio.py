@@ -2915,3 +2915,66 @@ def fn_pesquisar_web(query: str, max_results: int = 5) -> dict:
     except Exception as exc:
         log.exception("Falha em pesquisar_web(%s)", query)
         return {"erro": f"Falha na busca web: {exc}"}
+
+
+# ── CRITÉRIOS MEDIDOS DE TESE ─────────────────────────────────────
+
+def fn_consultar_indicadores_balanco(ticker: str) -> dict:
+    """Histórico trimestral (12 meses) calculado dos balanços oficiais da CVM."""
+    from carteira_clean_web.backend.db.models import IndicadorCVM
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.teses_criterios import INDICADORES
+
+    ticker = ticker.upper().strip()
+    with get_session() as db:
+        linhas = db.query(IndicadorCVM).filter_by(ticker=ticker).order_by(IndicadorCVM.periodo).all()
+        trimestres: dict[str, dict] = {}
+        notas = set()
+        for l in linhas:
+            trimestres.setdefault(str(l.periodo), {})[l.indicador] = None if l.valor is None else round(l.valor, 2)
+            if l.nota:
+                notas.add(l.nota)
+    return {
+        "ticker": ticker, "trimestres": trimestres, "observacoes": sorted(notas),
+        "indicadores_que_o_app_mede": {k: f"{n} ({u}), {o}" for k, (n, u, o) in INDICADORES.items()},
+        "fonte": "CVM (ITR/DFP), acumulado de 12 meses; dívida sem arrendamento, EBITDA contábil sem ajustes (uma baixa contábil derruba a margem por 4 trimestres)"
+        if trimestres else "sem balanço na CVM para este ativo (BDR, ETF ou ainda não coletado)",
+    }
+
+
+def fn_propor_criterios_tese(tese_id: int, criterios: list[dict]) -> dict:
+    """Grava propostas de critério. Nenhuma vale até o investidor aprovar na
+    tela da tese. Propostas anteriores ainda não respondidas são substituídas."""
+    from carteira_clean_web.backend.db.models import Tese, TeseCriterio
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine import teses_criterios as tc
+
+    if not criterios:
+        return {"erro": "nenhum critério informado"}
+    if len(criterios) > 6:
+        return {"erro": "proponha no máximo 6 critérios: os que de fato derrubariam a tese"}
+    novos = []
+    for i, c in enumerate(criterios, 1):
+        indicador, regra = c.get("indicador") or None, c.get("regra") or None
+        limite, periodos = c.get("limite"), int(c.get("periodos") or 1)
+        if not (c.get("descricao") or "").strip():
+            return {"erro": f"critério {i}: falta a descrição"}
+        erro = tc.validar(indicador, regra, limite, periodos)
+        if erro:
+            return {"erro": f"critério {i}: {erro}"}
+        novos.append(dict(descricao=c["descricao"].strip(), indicador=indicador, regra=regra, limite=limite,
+                          periodos=periodos, justificativa=(c.get("justificativa") or "").strip() or None))
+    with get_session() as db:
+        t = db.get(Tese, tese_id)
+        if t is None:
+            return {"erro": f"tese {tese_id} não encontrada"}
+        db.query(TeseCriterio).filter_by(tese_id=tese_id, estado="PROPOSTO").delete()
+        out = []
+        for n in novos:
+            c = TeseCriterio(tese_id=tese_id, estado="PROPOSTO", origem="maestro", criado_em=datetime.utcnow(), **n)
+            tc.medir(db, c, t.ticker, {})
+            db.add(c)
+            out.append({"descricao": c.descricao, "situacao_se_valesse_hoje": c.situacao,
+                        "valor_atual": tc.numero(c.valor_atual, c.indicador), "nota": c.nota})
+        db.commit()
+    return {"ok": True, "propostos": out, "proximo_passo": f"o investidor aprova ou recusa cada um em /teses/{tese_id}"}

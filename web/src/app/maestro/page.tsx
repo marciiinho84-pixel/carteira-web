@@ -218,6 +218,16 @@ export default function MaestroPage() {
     }
   }, [router]);
 
+  // Botões "Perguntar ao Maestro" chegam com ?q=. Só preenche: quem envia é o
+  // usuário. O parâmetro sai da URL para não voltar ao recarregar a página.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (!q) return;
+    setInput(q);
+    window.history.replaceState(null, "", window.location.pathname);
+    textareaRef.current?.focus();
+  }, []);
+
   // Abre sidebar por padrão no desktop
   useEffect(() => {
     if (window.innerWidth >= 768) setSidebarOpen(true);
