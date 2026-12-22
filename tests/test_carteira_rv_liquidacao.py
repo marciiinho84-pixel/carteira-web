@@ -56,6 +56,12 @@ def _estado_fake(eventos, hoje, caixa_atual=1000.0):
     }
 
 
+def _carteira_rv():
+    """Sem proventos previstos: aqui o alvo é só a liquidação de compra/venda."""
+    with patch.object(resultados, "listar_a_receber", return_value=[]):
+        return resultados.carteira_rv(db=None)
+
+
 def _mock_cache(estado):
     return patch.multiple(
         resultados.engine_cache,
@@ -76,7 +82,7 @@ def test_saldo_projetado_nao_duplica_venda_pendente():
     estado = _estado_fake(eventos, hoje, caixa_atual=4136.76)
 
     with _mock_cache(estado):
-        resultado = resultados.carteira_rv()
+        resultado = _carteira_rv()
 
     assert resultado.entrando_5d == 2300.0
     assert resultado.saindo_5d == 0.0
@@ -96,7 +102,7 @@ def test_saldo_projetado_compra_pendente_nao_e_somada_de_volta():
     estado = _estado_fake(eventos, hoje, caixa_atual=1000.0)
 
     with _mock_cache(estado):
-        resultado = resultados.carteira_rv()
+        resultado = _carteira_rv()
 
     assert resultado.saindo_5d == 400.0
     assert resultado.entrando_5d == 0.0
@@ -117,7 +123,7 @@ def test_saldo_projetado_por_linha_so_libera_quando_venda_liquida():
     estado = _estado_fake(eventos, hoje, caixa_atual=4136.76)
 
     with _mock_cache(estado):
-        resultado = resultados.carteira_rv()
+        resultado = _carteira_rv()
 
     linhas = sorted(resultado.pendentes, key=lambda p: p["liquidacao"])
     disponivel_hoje = 4136.76 - 2300.0  # só a venda entra em entrando_5d
@@ -132,7 +138,7 @@ def test_saldo_projetado_por_linha_so_libera_quando_venda_liquida():
 def test_sem_pendencias_saldo_projetado_igual_caixa_atual():
     estado = _estado_fake([], date(2026, 7, 10), caixa_atual=500.0)
     with _mock_cache(estado):
-        resultado = resultados.carteira_rv()
+        resultado = _carteira_rv()
     assert resultado.entrando_5d == 0.0
     assert resultado.saindo_5d == 0.0
     assert resultado.saldo_projetado == pytest.approx(500.0)

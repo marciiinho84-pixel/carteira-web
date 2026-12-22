@@ -292,6 +292,8 @@ class CarteiraRVOut(BaseModel):
     entrando_5d: float
     saindo_5d: float
     saldo_projetado: float
+    # ainda NÃO estão em caixa_atual: só entram quando o crédito é confirmado
+    proventos_previstos: float = 0.0
     pendentes: List[dict] = []
     setores: List[dict] = []
     twr_rv: float

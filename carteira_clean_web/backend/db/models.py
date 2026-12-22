@@ -557,6 +557,36 @@ class EventoCorporativo(Base):
         }
 
 
+class ProventoAnunciado(Base):
+    """Dividendo/JCP anunciado, com o que falta para calcular o crédito.
+
+    `visto_em` guarda a primeira coleta: permite medir depois se a previsão
+    feita ANTES do pagamento acertou valor e data.
+    """
+    __tablename__ = "proventos_anunciados"
+
+    id             = Column(Integer, primary_key=True, autoincrement=True)
+    ticker         = Column(Text, nullable=False)
+    tipo           = Column(Text, nullable=False)
+    valor_bruto    = Column(Float, nullable=False)
+    aprovado_em    = Column(Date, nullable=True)
+    data_com       = Column(Date, nullable=False)
+    data_pagamento = Column(Date, nullable=True)
+    fonte          = Column(Text, nullable=False)
+    visto_em       = Column(DateTime, nullable=False)
+    # lançamento feito pela confirmação; se ele for apagado, o previsto volta
+    evento_id      = Column(Integer, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("tipo IN ('DIVIDENDO','JCP','RENDIMENTO')", name="ck_proventos_anunciados_tipo"),
+        Index("ix_proventos_anunciados_ticker_com", "ticker", "data_com"),
+        Index("ix_proventos_anunciados_pagamento", "data_pagamento"),
+    )
+
+    def to_dict(self):
+        return {c.name: getattr(self, c.name) for c in self.__table__.columns}
+
+
 class MetricaComportamento(Base):
     """Cache de métricas comportamentais calculadas sob demanda (Fatia 8)."""
     __tablename__ = "metricas_comportamento"

@@ -1547,7 +1547,7 @@ def fn_consultar_eventos_corporativos(
         "janela_dias": janela_dias,
         "janela_passado_dias": janela_passado_dias,
         "nota": (
-            "Fontes: yfinance (earnings/ex-dividend), brapi (dividendo/JCP/bonificação/"
+            "Fontes: yfinance (earnings/ex-dividend), B3 (dividendo/JCP/bonificação/"
             "desdobramento), IPE CVM (fato relevante/aviso aos acionistas/calendário). "
             "Para coletar dados mais recentes: POST /api/v1/macro/coletar-eventos"
         ),

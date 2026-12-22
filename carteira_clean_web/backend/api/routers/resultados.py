@@ -14,7 +14,7 @@ Todos leem o cache do engine — sem recalcular.
 import numpy as np
 import pandas as pd
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,12 +22,14 @@ from sqlalchemy.orm import Session
 
 from carteira_clean_web.backend.api import cache as engine_cache
 from carteira_clean_web.backend.api.deps import get_db
+from carteira_clean_web.backend.api.routers.proventos import hoje_brt, listar_a_receber
 from carteira_clean_web.backend.api.schemas import (
     PosicaoOut, VendaOut, EvolucaoDiariaOut, AlertaOut,
     DashboardOut, MetaOut, AtribuicaoOut, CarteiraRVOut, BrissonFachlerOut,
 )
 from carteira_clean_web.backend.engine.constantes import COTIZADO_PUBLICO, AGREGADO_PRIVADO, DATA_INICIO
 from carteira_clean_web.backend.engine.ir_mensal import calc_ir_mensal
+from carteira_clean_web.backend.engine.proventos_previstos import quando
 from carteira_clean_web.backend.engine.utils import (
     preco_em, status_liquidacao, data_liquidacao,
     status_liquidacao_d1, data_liquidacao_d1,
@@ -354,7 +356,7 @@ def dashboard():
 # ─── Carteira RV ──────────────────────────────────────────────────
 
 @router.get("/carteira-rv", response_model=CarteiraRVOut)
-def carteira_rv():
+def carteira_rv(db: Session = Depends(get_db)):
     """Estação operacional de RV: caixa, calendário D+2, setores, performance."""
     estado = _exige_cache()
     posicoes_dict = estado["posicoes"]
@@ -418,12 +420,25 @@ def carteira_rv():
         impacto = valor if st == "PENDENTE_SAIDA" else -valor
         evs_pendentes.append((d_liq, ev, impacto, prazo))
 
-    evs_pendentes.sort(key=lambda x: (x[0], x[1]["data"]))
     for _, _, impacto, _ in evs_pendentes:
         if impacto > 0:
             entrando_5d += impacto
         else:
             saindo_5d += abs(impacto)
+
+    # Proventos: ao contrário da venda, ainda NÃO estão em caixa_atual (só entram
+    # quando o crédito é confirmado), então ficam fora de entrando_5d.
+    agora = hoje_brt()
+    previstos = [
+        p for p in listar_a_receber(db, agora)
+        if p["situacao"] == "previsto" and p["data_pagamento"] <= agora + timedelta(days=7)
+    ]
+    for p in previstos:
+        evs_pendentes.append((p["data_pagamento"], {
+            "data": p["data_com"], "tipo": p["tipo"], "ativo": p["ativo"],
+            "qtd": p["qtd"], "valor": p["valor"],
+        }, p["valor"], "previsto"))
+    evs_pendentes.sort(key=lambda x: (x[0], x[1]["data"]))
 
     saldo_running = caixa_atual - entrando_5d  # disponível hoje, sem pendência
     for d_liq, ev, impacto, prazo in evs_pendentes:
@@ -438,6 +453,7 @@ def carteira_rv():
             "valor": abs(ev["valor"] or 0),
             "impacto": impacto,
             "prazo": prazo,
+            "quando": quando((d_liq - agora).days),
             "saldo_projetado": round(saldo_running, 2),
         })
 
@@ -477,6 +493,7 @@ def carteira_rv():
         caixa_atual=round(caixa_atual, 2),
         entrando_5d=round(entrando_5d, 2),
         saindo_5d=round(saindo_5d, 2),
+        proventos_previstos=round(sum(p["valor"] for p in previstos), 2),
         # Disponível sem pendência — não soma entrando/saindo de novo (já
         # estão dentro de caixa_atual); só desconta o que ainda não pode
         # ser sacado/realocado por estar aguardando liquidação D+2/D+1.

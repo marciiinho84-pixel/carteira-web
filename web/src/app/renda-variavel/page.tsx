@@ -11,6 +11,7 @@ import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
 import PosicoesHeatmap, { type PosicaoHeat } from "./PosicoesHeatmap";
 import TreemapSetorial, { type SetorDetalhado } from "./TreemapSetorial";
+import ProventosAReceber from "./ProventosAReceber";
 import PerformanceRVChart, { type Marcador } from "./PerformanceRVChart";
 import RankingPnl from "./RankingPnl";
 
@@ -38,6 +39,7 @@ interface PendenteItem {
   valor: number;
   impacto: number;
   prazo: string;
+  quando?: string;
   saldo_projetado: number;
 }
 
@@ -53,6 +55,7 @@ interface CarteiraRV {
   caixa_atual: number;
   entrando_5d: number;
   saindo_5d: number;
+  proventos_previstos?: number;
   saldo_projetado: number;
   pendentes: PendenteItem[];
   setores: SetorItem[];
@@ -139,7 +142,7 @@ const THRESH_CRITICO = -0.25;
 
 export default function RendaVariavel() {
   const router = useRouter();
-  const { refreshKey } = useRefreshSignal();
+  const { refreshKey, triggerRefresh } = useRefreshSignal();
   const [rv, setRv] = useState<CarteiraRV | null>(null);
   const [posicoes, setPosicoes] = useState<Posicao[]>([]);
   const [evolucao, setEvolucao] = useState<EvolucaoDiaria[]>([]);
@@ -429,11 +432,12 @@ export default function RendaVariavel() {
                 style={{ borderColor: "var(--border)", background: "var(--bg-card)", boxShadow: cardShadow }}
               >
                 <h2 className="text-base font-semibold mb-3" style={{ color: "var(--text-primary)" }}>Caixa e Liquidações (D+2)</h2>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
                   {[
                     { label: "Caixa atual (Geral)", value: brl(rv.caixa_atual, 0), color: green },
                     { label: "Vendas aguardando D+2 (já no caixa atual)", value: brl(rv.entrando_5d, 0), color: green },
                     { label: "Compras aguardando D+2 (já saiu do caixa)", value: brl(rv.saindo_5d, 0), color: red },
+                    { label: "Proventos em até 7 dias (ainda fora do caixa)", value: brl(rv.proventos_previstos ?? 0, 2), color: green },
                     { label: "Disponível sem pendência", value: brl(rv.saldo_projetado, 0), color: valColor(rv.saldo_projetado) },
                   ].map((k) => (
                     <div key={k.label}>
@@ -458,7 +462,10 @@ export default function RendaVariavel() {
                       <tbody>
                         {rv.pendentes.map((p, i) => (
                           <tr key={i} className="border-b" style={{ borderColor: "var(--border-soft)" }}>
-                            <td className="px-3 py-2" style={{ color: "var(--text-muted)", fontFamily: "var(--font-plex-mono)" }}>{p.liquidacao}</td>
+                            <td className="px-3 py-2" style={{ color: "var(--text-muted)", fontFamily: "var(--font-plex-mono)" }}>
+                              {p.liquidacao}
+                              {p.quando && <span className="ml-2" style={{ color: "var(--text-primary)" }}>{p.impacto >= 0 ? "entra" : "sai"} {p.quando}</span>}
+                            </td>
                             <td className="px-3 py-2 font-bold">
                               <Link href={`/ativos/${p.ativo}`} className="hover:underline" style={{ color: "var(--purple-accent)" }}>{p.ativo}</Link>
                             </td>
@@ -475,6 +482,8 @@ export default function RendaVariavel() {
                   </div>
                 )}
               </section>
+
+              <ProventosAReceber refreshKey={refreshKey} onLancado={triggerRefresh} />
 
               {/* Performance RV vs Benchmarks */}
               <section className="rounded-xl border px-5 py-4" style={{ borderColor: "var(--border)", background: "var(--bg-card)", boxShadow: cardShadow }}>

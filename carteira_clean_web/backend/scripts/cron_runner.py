@@ -9,11 +9,12 @@ Uso:
         Roda o loop de agendamento (usado pelo serviço `cron`).
     python3 -m carteira_clean_web.backend.scripts.cron_runner --job <nome>
         Roda 1 job manualmente e sai — usado no backfill inicial e em debug.
-        Jobs: cotacoes, taxonomia, fundamentos_peers, eventos_ipe, noticias,
+        Jobs: cotacoes, proventos, taxonomia, fundamentos_peers, eventos_ipe, noticias,
               documentos_rad, avisos_rsi
 
 Agenda (todos os horários em UTC):
     cotacoes           21:30 diário
+    proventos          10:30 diário
     taxonomia          domingo 09:00  (fundamentos_peers depende dela — roda antes)
     fundamentos_peers  domingo 10:00
     eventos_ipe        domingo 11:00
@@ -49,7 +50,7 @@ def _tickers_carteira() -> list[str]:
 
 def job_cotacoes():
     """Recálculo diário completo (cotações+benchmarks+índices setoriais+
-    preços derivados) + proventos brapi da carteira.
+    preços derivados).
 
     Chama a API HTTP do próprio backend (não engine_cache.recalcular() direto)
     — recalcular() num processo separado só atualiza o pickle em disco, não
@@ -61,7 +62,11 @@ def job_cotacoes():
     resp.raise_for_status()
     log.info(f"job_cotacoes: recalculo ok — {resp.json()}")
 
-    from carteira_clean_web.backend.engine.proventos_brapi import coletar_proventos
+
+def job_proventos():
+    """Proventos anunciados (site da B3). Separado de job_cotacoes: o recálculo passa
+    de 300 s em metade dos dias e, junto, a coleta de proventos era pulada."""
+    from carteira_clean_web.backend.engine.proventos_b3 import coletar_proventos
 
     tickers = _tickers_carteira()
     if tickers:
@@ -177,6 +182,7 @@ def job_observacoes_feed():
 
 _JOBS = {
     "cotacoes": job_cotacoes,
+    "proventos": job_proventos,
     "taxonomia": job_taxonomia,
     "fundamentos_carteira": job_fundamentos_carteira,
     "fundamentos_peers": job_fundamentos_peers,
@@ -194,6 +200,7 @@ def serve():
 
     sched = BlockingScheduler(timezone="UTC")
     sched.add_job(job_cotacoes, CronTrigger(hour=21, minute=30), id="cotacoes_diario", misfire_grace_time=3600)
+    sched.add_job(job_proventos, CronTrigger(hour=10, minute=30), id="proventos_diario", misfire_grace_time=3600)
     sched.add_job(job_taxonomia, CronTrigger(day_of_week="sun", hour=9), id="taxonomia_semanal", misfire_grace_time=3600)
     sched.add_job(job_fundamentos_carteira, CronTrigger(day_of_week="sun", hour=8), id="fundamentos_carteira_semanal", misfire_grace_time=3600)
     sched.add_job(job_fundamentos_peers, CronTrigger(day_of_week="sun", hour=10), id="fundamentos_peers_semanal", misfire_grace_time=3600)
@@ -210,7 +217,7 @@ def serve():
     sched.add_job(job_avisos_rsi, CronTrigger(day_of_week="mon-fri", hour="13-21", minute="20,50"),
                   id="avisos_rsi", misfire_grace_time=600)
     log.info(
-        "cron_runner: agendado (UTC) — cotacoes 21:30 diário | taxonomia dom 9h | "
+        "cron_runner: agendado (UTC) — cotacoes 21:30 diário | proventos 10:30 diário | taxonomia dom 9h | "
         "fundamentos_carteira dom 8h | fundamentos_peers dom 10h | eventos_ipe dom 11h | "
         "noticias 12h e 22:30 diário | observacoes_feed 12:30 diário | "
         "documentos_rad a cada 15 min (dias úteis, 8h–24h BRT) | avisos_rsi a cada 30 min no pregão"

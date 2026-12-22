@@ -6,8 +6,8 @@ funções certas, na ordem certa, com os dados certos.
 
 Casos:
   1) job_cotacoes: POST /api/v1/calcular no backend (não recalcular()
-     direto — é o fix pro bug de estado obsoleto entre processos) e
-     depois coleta proventos dos tickers da carteira.
+     direto — é o fix pro bug de estado obsoleto entre processos).
+     job_proventos é separado: não depende do recálculo.
   2) job_fundamentos_peers: sem tickers da carteira → não tenta nada;
      com tickers → define universo e coleta fundamentos do universo
      completo (carteira + peers), não só da carteira.
@@ -39,22 +39,28 @@ def test_job_cotacoes_chama_api_http_nao_recalcular_direto():
     resp.raise_for_status = MagicMock()
 
     with patch("carteira_clean_web.backend.scripts.cron_runner.requests.post", return_value=resp) as mock_post, \
-         patch.object(cr, "_tickers_carteira", return_value=["ITUB3"]), \
-         patch("carteira_clean_web.backend.engine.proventos_brapi.coletar_proventos") as mock_prov:
+         patch("carteira_clean_web.backend.engine.proventos_b3.coletar_proventos") as mock_prov:
         cr.job_cotacoes()
 
     mock_post.assert_called_once_with(
         "http://backend:8000/api/v1/calcular", params={"no_api": "false"}, timeout=300,
     )
+    mock_prov.assert_not_called()  # job próprio: não pode depender do recálculo
+
+
+def test_job_proventos_coleta_os_ativos_da_carteira():
+    with patch.object(cr, "_tickers_carteira", return_value=["ITUB3"]), \
+         patch("carteira_clean_web.backend.engine.proventos_b3.coletar_proventos") as mock_prov:
+        cr.job_proventos()
     mock_prov.assert_called_once_with(["ITUB3"])
 
 
-def test_job_cotacoes_propaga_erro_http_sem_coletar_proventos():
+def test_job_cotacoes_propaga_erro_http():
     resp = MagicMock()
     resp.raise_for_status.side_effect = ConnectionError("backend fora do ar")
 
     with patch("carteira_clean_web.backend.scripts.cron_runner.requests.post", return_value=resp), \
-         patch("carteira_clean_web.backend.engine.proventos_brapi.coletar_proventos") as mock_prov:
+         patch("carteira_clean_web.backend.engine.proventos_b3.coletar_proventos") as mock_prov:
         try:
             cr.job_cotacoes()
             assert False, "deveria ter propagado a exceção"

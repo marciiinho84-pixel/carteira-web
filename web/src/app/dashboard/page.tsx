@@ -67,13 +67,9 @@ interface Posicao {
   valor_atual: number;
 }
 
-interface ProventoItem { data: string; valor: number }
-interface ProventosProjetados {
-  historico: ProventoItem[];
-  projecao: ProventoItem[];
-  total_historico: number;
-  total_projetado_12m: number;
-  aviso: string;
+interface ProventosAReceber {
+  itens: { dias: number | null; situacao: string }[];
+  total_30d: number;
 }
 
 interface DecisaoPendente {
@@ -192,7 +188,7 @@ export default function Dashboard() {
   const [evolucao, setEvolucao] = useState<EvolucaoDiaria[]>([]);
   const [posicoes, setPosicoes] = useState<Posicao[]>([]);
   const [irMensal, setIrMensal] = useState<IrMensalRow[]>([]);
-  const [proventos, setProventos] = useState<ProventosProjetados | null>(null);
+  const [proventos, setProventos] = useState<ProventosAReceber | null>(null);
   const [decisoes, setDecisoes] = useState<DecisaoPendente[]>([]);
 
   useEffect(() => {
@@ -211,7 +207,7 @@ export default function Dashboard() {
     apiFetch<EvolucaoDiaria[]>("/evolucao").then(setEvolucao).catch(() => setEvolucao([]));
     apiFetch<Posicao[]>("/posicoes").then(setPosicoes).catch(() => setPosicoes([]));
     apiFetch<IrMensalRow[]>("/ir-mensal").then(setIrMensal).catch(() => setIrMensal([]));
-    apiFetch<ProventosProjetados>("/proventos-projetados").then(setProventos).catch(() => setProventos(null));
+    apiFetch<ProventosAReceber>("/proventos/a-receber").then(setProventos).catch(() => setProventos(null));
     apiFetch<DecisaoPendente[]>("/decisoes/pendentes").then(setDecisoes).catch(() => setDecisoes([]));
   }, [router, refreshKey]);
 
@@ -221,27 +217,8 @@ export default function Dashboard() {
   const mesAtual = new Date().toISOString().slice(0, 7);
   const darfMes = irMensal.find((r) => r.mes === mesAtual && r.gera_darf) ?? null;
 
-  // ─── Próximos proventos (30d), com fallback pro histórico ───────
-  let proximosProventos: { valor: number; sub: string } | null = null;
-  if (proventos) {
-    const hoje = new Date();
-    const limite = new Date(hoje.getTime() + 30 * 86400000);
-    const proximos = proventos.projecao.filter((p) => {
-      const d = new Date(p.data);
-      return d >= hoje && d <= limite;
-    });
-    if (proximos.length > 0) {
-      const totalProximos = proximos.reduce((s, p) => s + p.valor, 0);
-      proximosProventos = {
-        valor: totalProximos,
-        sub: `${proximos.length} evento${proximos.length > 1 ? "s" : ""} nos próximos 30 dias`,
-      };
-    } else if (proventos.historico.length > 0) {
-      const recentes = proventos.historico.slice(0, 5);
-      const totalRec = recentes.reduce((s, p) => s + p.valor, 0);
-      proximosProventos = { valor: totalRec, sub: "histórico — sem previsão disponível" };
-    }
-  }
+  // ─── Proventos anunciados que caem em 30 dias ───────────────────
+  const n30 = proventos?.itens.filter((p) => p.situacao === "previsto" && (p.dias ?? 99) <= 30).length ?? 0;
 
   // ─── Donut alocação Gerida por classe ────────────────────────────
   const alocacaoPorClasse: Record<string, number> = {};
@@ -404,9 +381,9 @@ export default function Dashboard() {
                     <KPI label="Renda anual est." value={brl(data.renda_anual_est)} color={green} />
                     <KPI
                       label="Próximos Proventos"
-                      value={proximosProventos ? brl(proximosProventos.valor) : brl(data.proventos_30d)}
+                      value={proventos ? brl(proventos.total_30d) : "—"}
                       color={green}
-                      sub={proximosProventos?.sub}
+                      sub={proventos ? (n30 ? `${n30} crédito${n30 > 1 ? "s" : ""} em até 30 dias` : "nenhum anunciado para 30 dias") : undefined}
                     />
                   </div>
                 </section>

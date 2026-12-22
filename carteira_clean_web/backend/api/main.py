@@ -16,14 +16,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from carteira_clean_web.backend.api.routers import (
     ativos, eventos, precos_manuais, calcular, resultados, backup, decisoes, importacao, agenda,
     watchlist, sinais, memoria, teses, diario_decisoes, regra_aportes, macro, comportamento,
-    sala_de_comando, alertas,
+    sala_de_comando, alertas, proventos,
 )
 from carteira_clean_web.backend.api.routers import auth
 from carteira_clean_web.backend.api.routers import maestro_chat
@@ -140,6 +141,28 @@ app = FastAPI(
 _raw_origins = os.environ.get("ALLOWED_ORIGINS", "*")
 _origins = [o.strip() for o in _raw_origins.split(",")] if _raw_origins != "*" else ["*"]
 
+# Tudo que chega da internet passa pelo Caddy, que sempre acrescenta
+# X-Forwarded-For; chamadas entre containers (cron, Streamlit, healthcheck) não
+# têm esse cabeçalho. De fora, só o login, o health e os gráficos dispensam token.
+_SEM_LOGIN = ("/api/v1/auth/google", "/api/v1/health", "/api/v1/charts/", "/api/status/deploy")
+
+
+@app.middleware("http")
+async def exigir_login(request: Request, call_next):
+    externo = "x-forwarded-for" in request.headers
+    if externo and request.method != "OPTIONS" and not request.url.path.startswith(_SEM_LOGIN):
+        esquema, _, token = request.headers.get("authorization", "").partition(" ")
+        try:
+            if esquema.lower() != "bearer":
+                raise HTTPException(401)
+            auth.verificar_token(token)
+        except HTTPException:
+            return JSONResponse({"detail": "Não autorizado (401)."}, status_code=401)
+    return await call_next(request)
+
+
+# Depois do middleware acima: o último acrescentado é o mais externo, e o 401
+# também precisa sair com os cabeçalhos de CORS.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
@@ -172,6 +195,7 @@ app.include_router(sala_de_comando.router, prefix=PREFIX)
 app.include_router(maestro_chat.router, prefix=PREFIX)
 app.include_router(ativo_detalhe.router, prefix=PREFIX)
 app.include_router(alertas.router, prefix=PREFIX)
+app.include_router(proventos.router, prefix=PREFIX)
 
 # Serve HTML charts gerados por fn_grafico_tecnico
 _charts_dir = "/data/charts"

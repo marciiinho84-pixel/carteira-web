@@ -58,6 +58,8 @@ def _verify_session_jwt(token: str) -> str:
         )
 
 
+verificar_token = _verify_session_jwt
+
 _bearer = HTTPBearer(auto_error=True)
 
 
