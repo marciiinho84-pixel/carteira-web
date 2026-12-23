@@ -11,6 +11,7 @@ import Link from "next/link";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
 import SeletorModelo from "@/components/maestro/SeletorModelo";
 import { useAutomacao } from "@/lib/automacao";
+import { useDitado } from "@/lib/ditado";
 import { gastoIA, reais, COR_SITUACAO_GASTO, type GastoIA } from "@/lib/api";
 
 const API_BASE =
@@ -191,6 +192,9 @@ export default function MaestroPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  // o ditado só preenche o campo: quem envia é o usuário
+  const ditado = useDitado(setInput);
+  const cancelarDitado = ditado.cancelar;
   const [gasto, setGasto] = useState<GastoIA | null>(null);
   // relê ao abrir e ao fim de cada resposta, que é quando o gasto muda
   useEffect(() => {
@@ -209,6 +213,15 @@ export default function MaestroPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // A altura acompanha o texto também quando ele vem do ditado
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+    if (el.scrollHeight > 120) el.scrollTop = el.scrollHeight;
+  }, [input]);
 
   // Save thread_id
   useEffect(() => {
@@ -281,6 +294,7 @@ export default function MaestroPage() {
       };
 
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
+      cancelarDitado();
       setInput("");
       setStreaming(true);
 
@@ -428,7 +442,7 @@ export default function MaestroPage() {
         loadConversas();
       }
     },
-    [messages, streaming, activeThreadId, automacaoConfig, loadConversas]
+    [messages, streaming, activeThreadId, automacaoConfig, loadConversas, cancelarDitado]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -810,20 +824,38 @@ export default function MaestroPage() {
             <textarea
               ref={textareaRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                ditado.cancelar();
+                setInput(e.target.value);
+              }}
               onKeyDown={handleKeyDown}
-              placeholder="Pergunte ao Maestro... (Enter para enviar, Shift+Enter para nova linha)"
+              placeholder={ditado.ouvindo ? "Pode falar…" : "Pergunte ao Maestro... (Enter para enviar, Shift+Enter para nova linha)"}
               rows={1}
               className="flex-1 bg-transparent text-sm resize-none focus:outline-none py-1 px-1 min-h-[32px] max-h-[120px]"
               style={{ lineHeight: "1.5", color: "var(--text-body)" }}
-              onInput={(e) => {
-                const el = e.currentTarget;
-                el.style.height = "auto";
-                el.style.height = Math.min(el.scrollHeight, 120) + "px";
-              }}
             />
+            {ditado.suportado && (
+              <button
+                type="button"
+                onClick={() => (ditado.ouvindo ? ditado.parar() : ditado.iniciar(input))}
+                disabled={streaming}
+                aria-pressed={ditado.ouvindo}
+                aria-label={ditado.ouvindo ? "Parar o ditado" : "Ditar a pergunta"}
+                title={ditado.ouvindo ? "Parar o ditado" : "Ditar a pergunta"}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all disabled:opacity-40 ${ditado.ouvindo ? "animate-pulse" : ""}`}
+                style={{
+                  background: ditado.ouvindo ? "var(--negative)" : "transparent",
+                  color: ditado.ouvindo ? "var(--bg-card)" : "var(--text-body)",
+                }}
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM19 11v1a7 7 0 01-14 0v-1M12 19v3" />
+                </svg>
+              </button>
+            )}
             <button
               onClick={() => sendMessage(input)}
+              aria-label="Enviar"
               disabled={!input.trim() || streaming}
               className="w-8 h-8 rounded-lg flex items-center justify-center transition-all disabled:opacity-40"
               style={{ background: "var(--accent)" }}
@@ -833,6 +865,11 @@ export default function MaestroPage() {
               </svg>
             </button>
           </div>
+          {(ditado.ouvindo || ditado.erro) && (
+            <p role="status" className="text-xs mt-1.5 text-center" style={{ color: ditado.erro ? "var(--negative)" : "var(--text-body)" }}>
+              {ditado.erro ?? "Ouvindo… toque no microfone para parar. O texto só vai quando você enviar. A voz é transcrita pelo navegador (no Chrome, pelo Google)."}
+            </p>
+          )}
           <p className="text-[10px] mt-1.5 text-center" style={{ color: "var(--text-faint)" }}>
             Instrumento de gestão pessoal — não é consultoria CVM regulamentada.
           </p>
