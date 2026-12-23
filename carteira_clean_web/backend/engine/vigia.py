@@ -115,7 +115,7 @@ Regras:
 - Use só o que está no material e na tese. Não complete com o que você sabe da empresa.
 - citacoes: copie o trecho exatamente como está no material, sem resumir, corrigir ou juntar partes distantes. Um programa confere letra por letra e descarta o que não achar. Prefira de 1 a 4 trechos curtos, de uma frase. Com efeito NENHUM pode ficar vazio.
 - contas: só as que você fez e que sustentam o resumo. a e b são números que aparecem no material, na mesma escala em que aparecem. VARIACAO_PCT = (b - a) / a * 100, com a sendo o valor antigo. RAZAO = a / b. DIFERENCA = a - b. SOMA = a + b.
-- perguntas: no máximo 2, só se a resposta puder mudar a tese e puder vir de um documento futuro. Não repita as que já estão em aberto.
+- perguntas: no máximo 1, só se a resposta puder mudar a tese e puder vir de um documento futuro. Não repita as que já estão em aberto.
 - respostas: se o material responde a uma pergunta em aberto, informe o número dela, a resposta e o trecho literal.
 - Não sabe? Diga no resumo o que falta. Não force conclusão.
 - resumo: em português simples, até 3 frases, para um investidor pessoa física. Explique o fato e a ligação com a tese. Nunca recomende comprar, vender, manter, aumentar ou reduzir.
@@ -291,19 +291,28 @@ def _registro(db: Session, tese: Tese, m: Material) -> Investigacao:
     return i
 
 
+def _parecidas(a: str, b: str) -> bool:
+    """Mesmo assunto com outras palavras: as duas leituras costumam levantar a
+    mesma dúvida."""
+    pa, pb = ({_normal(p)[:6] for p in t.split() if len(_normal(p)) > 4} for t in (a, b))
+    if not pa or not pb:
+        return _normal(a) == _normal(b)
+    return len(pa & pb) / min(len(pa), len(pb)) >= 0.33  # medido em 6 perguntas reais: iguais 0,36+, outras até 0,27
+
+
 def _perguntas(db: Session, tese: Tese, inv: Investigacao, leituras: list[dict]) -> None:
     abertas = {p.id: p for p in _abertas(db, tese.id)}
     for r in (r for x in leituras for r in x["respostas"]):
         p = abertas.pop(r["pergunta_id"], None)
         if p is not None:
             p.estado, p.resposta, p.fechada_em = "RESPONDIDA", f"{r['resposta']} (trecho: “{r['trecho']}”)", datetime.utcnow()
-    ja = {_normal(t) for (t,) in db.query(TesePergunta.pergunta).filter_by(tese_id=tese.id)}
+    ja = [t for (t,) in db.query(TesePergunta.pergunta).filter_by(tese_id=tese.id)]
     vagas = MAX_PERGUNTAS - len(abertas)
-    for texto in (t.strip() for x in leituras if x["sustentada"] for t in x["perguntas"][:2]):
-        if vagas <= 0 or not texto or _normal(texto) in ja:
+    for texto in (t.strip() for x in leituras if x["sustentada"] for t in x["perguntas"][:1]):
+        if vagas <= 0 or not texto or any(_parecidas(texto, t) for t in ja):
             continue
         db.add(TesePergunta(tese_id=tese.id, investigacao_id=inv.id, pergunta=texto, criado_em=datetime.utcnow()))
-        ja.add(_normal(texto))
+        ja.append(texto)
         vagas -= 1
 
 

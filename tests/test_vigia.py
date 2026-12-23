@@ -252,9 +252,24 @@ def test_pergunta_nasce_volta_na_proxima_leitura_e_fecha_com_trecho(db):
     assert p.estado == "RESPONDIDA" and p.resposta.startswith("Não (trecho")
 
 
+# perguntas que os dois modelos fizeram de verdade em 23/12/2026
+ALUGUEL = ("Os aditamentos dos aluguéis com a acionista controladora mudam valor, prazo ou reajuste a ponto de afetar a margem EBITDA ou a dívida líquida/EBITDA?",
+           "Quais são os novos valores, prazos e reajustes dos aluguéis com a acionista controladora, e quanto eles mudam a margem EBITDA e a dívida (incluindo arrendamentos) em 2027?")
+CAIXA = ("A geração de caixa operacional e as contas a receber melhoram a ponto de a dívida líquida seguir caindo no 4T26 e no 1T27?",
+         "O caixa operacional voltará a crescer junto com o lucro, ou contas a receber e provisões para glosas continuarão consumindo caixa nos próximos trimestres?")
+GLOSAS = "O que explica o aumento da provisão para glosas em 2026, e ela continua alta nos próximos trimestres?"
+AQUISICAO = "Quanto a dívida líquida/EBITDA subirá quando forem pagos os cerca de R$ 70 milhões de aquisições que vencem no curto prazo?"
+
+
+def test_mesma_duvida_com_outras_palavras_nao_repete():
+    assert vg._parecidas(*ALUGUEL) and vg._parecidas(*CAIXA)
+    for a, b in ((ALUGUEL[0], GLOSAS), (ALUGUEL[0], AQUISICAO), (CAIXA[0], ALUGUEL[0]), (GLOSAS, AQUISICAO), (CAIXA[0], GLOSAS)):
+        assert not vg._parecidas(a, b), (a, b)
+
+
 def test_no_maximo_cinco_perguntas_em_aberto(db):
     for i in range(4):
-        _investigar(db, _l(perguntas=[f"p{i}a?", f"p{i}b?", f"p{i}c?"]), _l())
+        _investigar(db, _l(perguntas=[f"p{i}a?", f"p{i}b?"]), _l(perguntas=[f"p{i}c?"]))
     assert db.query(TesePergunta).count() == 5
 
 
