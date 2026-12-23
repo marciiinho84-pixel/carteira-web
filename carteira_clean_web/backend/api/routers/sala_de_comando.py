@@ -31,6 +31,7 @@ _IPS_BANDS: dict[str, dict] = {
 }
 
 META_R3M = 3_000_000.0
+_MIN_NOTICIAS = 10
 APORTE_FUNCEF_MES = 6_392.0
 APORTE_GERIDA_ANO = 20_000.0   # março + outubro
 APORTE_ANUAL = 12 * APORTE_FUNCEF_MES + APORTE_GERIDA_ANO
@@ -238,13 +239,12 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
     técnico, fundamentalista, notícia ou evento macro) — nunca texto livre.
     Marcar como visto (POST .../observacoes/{id}/visualizar) remove
     permanentemente (visualizado_em preenchido sai do filtro abaixo)."""
-    itens = (
-        db.query(ObservacaoFeed)
-        .filter(ObservacaoFeed.visualizado_em.is_(None))
-        .order_by(ObservacaoFeed.criado_em.desc())
-        .limit(limit)
-        .all()
-    )
+    # As notícias são centenas por semana: sem separar, empurravam para fora da
+    # lista os avisos de tese, RSI, documento e radar que ninguém tinha visto.
+    novas = db.query(ObservacaoFeed).filter(ObservacaoFeed.visualizado_em.is_(None)).order_by(ObservacaoFeed.criado_em.desc())
+    itens = novas.filter(ObservacaoFeed.categoria != "NOTICIA").limit(limit).all()
+    itens += novas.filter(ObservacaoFeed.categoria == "NOTICIA").limit(max(_MIN_NOTICIAS, limit - len(itens))).all()
+    itens.sort(key=lambda o: o.criado_em, reverse=True)
     result = []
     for o in itens:
         ativos_relacionados: list[str] = []

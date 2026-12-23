@@ -105,6 +105,14 @@ export default function PaginaPlacares() {
                   <Numero nome="Ganho médio" valor={pct(g.ganho_medio_pct)} detalhe={g.dias_ganho == null ? undefined : `${g.dias_ganho} dias em média`} tom={cor(g.ganho_medio_pct)} />
                   <Numero nome="Perda média" valor={pct(g.perda_media_pct)} detalhe={g.dias_perda == null ? undefined : `${g.dias_perda} dias em média`} tom={cor(g.perda_media_pct)} />
                 </div>
+                <ul className="text-sm space-y-1">
+                  {([["Encerradas", d.encerradas], ["Ainda abertas", d.abertas]] as const).map(([nome, r]) => (
+                    <li key={nome}>
+                      <strong>{nome}:</strong> {r.venceram_indice} de {r.comparaveis} venceram o índice
+                      {r.diferenca_total != null && <> · <span className="whitespace-nowrap" style={{ ...mono, color: cor(r.diferenca_total) }}>{reais(r.diferenca_total)}</span></>}
+                    </li>
+                  ))}
+                </ul>
                 {g.comparaveis < d.amostra_minima && (
                   <p className="text-xs" style={{ color: "var(--warning)" }}>
                     Só {g.comparaveis} decisões comparáveis. Com menos de {d.amostra_minima}, o resultado pode ser sorte ou azar.
@@ -148,7 +156,7 @@ export default function PaginaPlacares() {
                         <span className="text-xs" style={mono}>
                           <span style={{ color: cor(c.resultado_pct) }}>{pct(c.resultado_pct)}</span>
                           <span style={{ color: "var(--text-muted)" }}>{c.indice_pct == null ? " · sem comparação" : ` · ${c.indice} ${pct(c.indice_pct)}`}</span>
-                          {c.diferenca != null && <strong className="ml-2" style={{ color: cor(c.diferenca) }}>{reais(c.diferenca)}</strong>}
+                          {c.diferenca != null && <strong className="ml-2 whitespace-nowrap" style={{ color: cor(c.diferenca) }}>{reais(c.diferenca)}</strong>}
                         </span>
                       </li>
                     ))}

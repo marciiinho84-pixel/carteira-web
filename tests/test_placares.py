@@ -123,3 +123,12 @@ def test_vender_perda_no_mesmo_ritmo_nao_e_vies_e_amostra_pequena_nao_acusa():
     assert not _carteira(3, 3, 3, 3)["detectado"]
     v = _carteira(2, 0, 0, 3)
     assert not v["detectado"] and "Amostra pequena" in v["fato_mensuravel"]
+
+
+def test_noticia_nao_empurra_aviso_importante_para_fora_da_lista(db):
+    agora = datetime.utcnow()
+    db.add(ObservacaoFeed(categoria="TESE", conteudo="responda", criado_em=agora - timedelta(days=5)))
+    db.add_all([ObservacaoFeed(categoria="NOTICIA", conteudo=str(i), criado_em=agora) for i in range(60)])
+    db.commit()
+    lista = sala_de_comando._build_observacoes(db)
+    assert len(lista) == 30 and lista[-1]["categoria"] == "TESE"
