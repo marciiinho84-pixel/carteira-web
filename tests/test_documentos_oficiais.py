@@ -211,3 +211,19 @@ def test_toda_ferramenta_tem_execucao():
     import inspect
     corpo = inspect.getsource(chat._dispatch_tool)
     assert [t["name"] for t in chat.TOOLS if f'"{t["name"]}":' not in corpo] == []
+
+
+def test_no_maximo_tres_documentos_por_pergunta():
+    def ler(n):
+        return SimpleNamespace(textos=[], uso=None, aviso=None, chamadas=[
+            SimpleNamespace(id=str(i), name="ler_documento_oficial", input={}) for i in range(n)])
+    fila, devolvidos = [ler(2), ler(2), _passo("pronto")], []
+    conversa = SimpleNamespace(passo=lambda: fila.pop(0), resultados=lambda r: devolvidos.extend(x for _, x in r))
+
+    async def tudo():
+        return [e async for e in chat._stream_chat(chat.ChatRequest(messages=[{"role": "user", "content": "x"}]))]
+    with patch.object(chat.llm, "abrir_conversa", return_value=conversa), patch.object(chat, "_modelo_escolhido", return_value="m"), \
+         patch.object(chat, "_db_criar_ou_obter_conversa", return_value=(1, False)), patch.object(chat.gasto_ia, "registrar"), \
+         patch.object(chat, "_dispatch_tool", return_value={"texto": "ok"}) as d, patch.object(chat, "_db_salvar_mensagens"):
+        asyncio.run(tudo())
+    assert d.call_count == 3 and "Limite de 3" in devolvidos[3]["erro"]

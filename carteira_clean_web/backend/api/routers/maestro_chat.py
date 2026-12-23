@@ -174,7 +174,7 @@ Para analisar uma empresa da B3, comece pelo que ela mesma entregou à CVM:
 - Nas contas de valor da empresa, diga qual dívida usou (com ou sem
   arrendamento) e o período do resultado.
 - Cite o documento e a data, com o link que a tool devolve.
-- Leia 1 a 3 documentos; cada um custa. Se não houver documento (BDR, ETF),
+- Leia no máximo 3 documentos por pergunta; escolha os que mudam a conclusão. Se não houver documento (BDR, ETF),
   siga para a web e diga isso.
 
 ═══════════════════════════════════════════════════════════
@@ -1119,6 +1119,7 @@ def _db_salvar_mensagens(conversa_id: int, user_text: str, assistant_text: str) 
 # trava de segurança: uma pergunta não pode virar uma sequência sem fim de chamadas pagas
 _MAX_PASSOS = 15
 _RASCUNHO_MAX = 600
+_MAX_DOCUMENTOS = 3  # por pergunta: cada um pesa no custo de todas as etapas seguintes
 
 
 def _modelo_escolhido() -> str:
@@ -1159,6 +1160,7 @@ async def _stream_chat(request: ChatRequest) -> AsyncIterator[str]:
 
     user_text = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
     resposta: list[str] = []
+    documentos = 0
 
     for _ in range(_MAX_PASSOS):
         msg_id = str(uuid.uuid4())[:8]
@@ -1192,7 +1194,12 @@ async def _stream_chat(request: ChatRequest) -> AsyncIterator[str]:
             yield _sse({"type": "TOOL_CALL_START", "toolCallId": c.id, "toolCallName": c.name, "parentMessageId": msg_id})
             yield _sse({"type": "TOOL_CALL_ARGS_DELTA", "toolCallId": c.id, "delta": json.dumps(c.input, ensure_ascii=False)})
             yield _sse({"type": "TOOL_CALL_END", "toolCallId": c.id})
-            resultado = await em_segundo_plano(_dispatch_tool, c.name, c.input)
+            documentos += c.name == "ler_documento_oficial"
+            if c.name == "ler_documento_oficial" and documentos > _MAX_DOCUMENTOS:
+                resultado = {"erro": f"Limite de {_MAX_DOCUMENTOS} documentos por pergunta. Responda com o que já leu e "
+                                     "diga ao investidor o que ficou sem ler, se fizer falta."}
+            else:
+                resultado = await em_segundo_plano(_dispatch_tool, c.name, c.input)
             # Emite resultado para o frontend poder renderizar charts/dados
             yield _sse({
                 "type": "TOOL_CALL_RESULT", "toolCallId": c.id, "toolCallName": c.name,

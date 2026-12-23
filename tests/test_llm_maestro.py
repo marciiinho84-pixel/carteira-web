@@ -185,3 +185,26 @@ def test_conversa_sem_fim_e_interrompida(db):
     with falso, patch.object(chat, "_dispatch_tool", return_value={}):
         ev = _eventos()
     assert len(pedidos) == chat._MAX_PASSOS and "Parei aqui" in _texto(ev)
+
+
+def test_claude_reaproveita_o_texto_repetido_sem_alterar_a_conversa(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    uso = SimpleNamespace(input_tokens=1, output_tokens=1)
+    pensou = SimpleNamespace(type="thinking")
+    chamou = SimpleNamespace(type="tool_use", id="t1", name="f", input={})
+    respostas = [SimpleNamespace(content=[pensou, chamou], stop_reason="tool_use", usage=uso),
+                 SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], stop_reason="end_turn", usage=uso)]
+    with patch("anthropic.Anthropic") as cli:
+        criar = cli.return_value.messages.create
+        criar.side_effect = respostas
+        c = llm.ConversaClaude("claude-opus-5-6", "instruções", [], [{"role": "user", "content": "oi"}])
+        c.resultados([(ch, {"r": 1}) for ch in c.passo().chamadas])
+        c.passo()
+    marca = {"type": "ephemeral"}
+    p1, p2 = (k.kwargs for k in criar.call_args_list)
+    assert p1["system"][0]["cache_control"] == marca
+    assert p1["messages"] == [{"role": "user", "content": [{"type": "text", "text": "oi", "cache_control": marca}]}]
+    assert p2["messages"][0] == {"role": "user", "content": "oi"}  # só a última leva a marca
+    assert p2["messages"][1]["content"] == [pensou, chamou]        # raciocínio volta intacto
+    assert p2["messages"][2]["content"][-1]["cache_control"] == marca
+    assert "cache_control" not in str(c._mensagens)

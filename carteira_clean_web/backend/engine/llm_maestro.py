@@ -40,6 +40,7 @@ _NOME_PROVEDOR = {"anthropic": "Anthropic", "google": "Google"}
 # inclui o raciocínio do modelo, que nos mais novos conta como saída
 _MAX_SAIDA = 16000
 _TIMEOUT = 180
+_GUARDAR = {"type": "ephemeral"}
 
 
 class ErroLLM(Exception):
@@ -102,12 +103,23 @@ class ConversaClaude:
 
         self._erros = anthropic
         self._cliente = anthropic.Anthropic(api_key=os.environ[_CHAVE["anthropic"]])
-        self._base = {"model": modelo, "max_tokens": _MAX_SAIDA, "system": sistema, "tools": ferramentas, "timeout": _TIMEOUT}
+        self._base = {"model": modelo, "max_tokens": _MAX_SAIDA, "tools": ferramentas, "timeout": _TIMEOUT}
+        # ferramentas e instruções são iguais em toda pergunta: ficam guardadas
+        self._base["system"] = [{"type": "text", "text": sistema, "cache_control": _GUARDAR}]
         self._mensagens = list(mensagens)
+
+    def _com_marca(self) -> list[dict]:
+        """Cada etapa reenvia a conversa inteira. A marca na última mensagem faz
+        a etapa seguinte pagar só uma fração pelo que já foi enviado. Vai numa
+        cópia: a conversa guardada continua como o modelo a escreveu."""
+        *antes, ultima = self._mensagens
+        c = ultima["content"]
+        blocos = [{"type": "text", "text": c}] if isinstance(c, str) else list(c)
+        return [*antes, {**ultima, "content": [*blocos[:-1], {**blocos[-1], "cache_control": _GUARDAR}]}]
 
     def passo(self) -> Passo:
         try:
-            r = self._cliente.messages.create(messages=self._mensagens, **self._base)
+            r = self._cliente.messages.create(messages=self._com_marca(), **self._base)
         except self._erros.APIStatusError as e:
             raise ErroLLM(_erro_http("Anthropic", e.status_code)) from e
         except self._erros.APIConnectionError as e:
