@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
@@ -32,15 +33,27 @@ ORIGENS = {
     "memoria": "Memória das conversas",
 }
 
-# US$ por milhão de tokens: (entrada, saída). Conferido em 12/2026.
+# US$ por milhão de tokens: (entrada, saída, leitura do cache sobre a entrada).
+# Conferido nas páginas oficiais em 23/12/2026.
 _PRECOS = {
-    "claude-opus-4-8": (5.0, 25.0),
-    "claude-sonnet-4-6": (3.0, 15.0),
-    "claude-haiku-4-5": (1.0, 5.0),
+    "claude-opus-5-6": (4.0, 20.0, 0.05),
+    "claude-opus-4-8": (5.0, 25.0, 0.10),
+    "claude-sonnet-5-6": (2.0, 10.0, 0.05),
+    "claude-sonnet-4-6": (3.0, 15.0, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.10),
+    "claude-haiku-4-5": (1.0, 5.0, 0.10),
+    "gemini-4-carbon": (4.0, 20.0, 0.05),
+    "gemini-4-neon": (3.0, 15.0, 0.05),
+    "gemini-helium": (1.5, 7.5, 0.05),
 }
 # modelo fora da tabela: usa o mais caro em uso, para não subestimar o gasto
-_PRECO_PADRAO = (5.0, 25.0)
-_CACHE_LEITURA, _CACHE_ESCRITA = 0.10, 1.25  # sobre o preço de entrada
+_PRECO_PADRAO = (5.0, 25.0, 0.10)
+_CACHE_ESCRITA = 1.25  # sobre o preço de entrada
+# o Haiku 5.5 custa 5 vezes mais quando a entrada passa de 100 mil tokens
+_FAIXA_LONGA = {"claude-haiku-5-5": (100_000, 5.0)}
+# proposta de critérios da PRIO3, medida em 23/12/2026: 26 mil tokens de
+# entrada e mil de saída. Só serve para comparar um modelo com o outro.
+_PERGUNTA_TIPICA = SimpleNamespace(input_tokens=26_000, output_tokens=1_000)
 _CAMBIO_PADRAO = 6.0  # só enquanto não houver PTAX no banco
 
 _BRT = ZoneInfo("America/Sao_Paulo")
@@ -50,7 +63,7 @@ def _mes(utc: datetime) -> str:
     return f"{utc.replace(tzinfo=timezone.utc).astimezone(_BRT):%Y-%m}"
 
 
-def _preco(modelo: str) -> tuple[float, float]:
+def _preco(modelo: str) -> tuple[float, float, float]:
     for nome, preco in _PRECOS.items():
         if modelo.startswith(nome):
             return preco
@@ -59,13 +72,18 @@ def _preco(modelo: str) -> tuple[float, float]:
 
 
 def custo_usd(modelo: str, usage) -> float:
-    entrada, saida = _preco(modelo)
-    return (
-        (usage.input_tokens or 0) * entrada
-        + (usage.output_tokens or 0) * saida
-        + (getattr(usage, "cache_read_input_tokens", 0) or 0) * entrada * _CACHE_LEITURA
-        + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * entrada * _CACHE_ESCRITA
-    ) / 1_000_000
+    entrada, saida, leitura = _preco(modelo)
+    novos = usage.input_tokens or 0
+    lidos = getattr(usage, "cache_read_input_tokens", 0) or 0
+    escritos = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    total = (novos * entrada + (usage.output_tokens or 0) * saida
+             + lidos * entrada * leitura + escritos * entrada * _CACHE_ESCRITA) / 1_000_000
+    limite, vezes = _FAIXA_LONGA.get(modelo, (None, 1))
+    return total * vezes if limite and novos + lidos + escritos > limite else total
+
+
+def custo_estimado_brl(db: Session, modelo: str) -> float:
+    return custo_usd(modelo, _PERGUNTA_TIPICA) * _cambio(db)
 
 
 def _cambio(db: Session) -> float:

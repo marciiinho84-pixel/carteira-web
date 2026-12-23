@@ -1,5 +1,5 @@
 """
-maestro_chat.py — Streaming chat endpoint com Anthropic tool use.
+maestro_chat.py — Streaming chat endpoint com uso de ferramentas (Claude ou Gemini).
 
 POST /maestro/chat
   Body: {"messages": [...], "thread_id": "...", "nivel_automacao": {...}}
@@ -10,33 +10,24 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import uuid
 from datetime import datetime
 from typing import Annotated, Any, AsyncIterator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from carteira_clean_web.backend.api.deps import get_db
 from carteira_clean_web.backend.api.routers.auth import require_auth
 from carteira_clean_web.backend.db.models import Conversa, Mensagem
 from carteira_clean_web.backend.db.session import get_session
-from carteira_clean_web.backend.engine import gasto_ia
+from carteira_clean_web.backend.engine import gasto_ia, llm_maestro as llm
 
 log = logging.getLogger("maestro_chat")
 
 router = APIRouter(prefix="/maestro", tags=["maestro"])
-
-# ── Anthropic ────────────────────────────────────────────────────────────────
-
-try:
-    import anthropic as _anthropic_lib
-    _HAS_ANTHROPIC = True
-except ImportError:
-    _HAS_ANTHROPIC = False
-
-MODEL = "claude-opus-4-8"
 
 # ── System prompt ────────────────────────────────────────────────────────────
 
@@ -1024,142 +1015,96 @@ def _db_salvar_mensagens(conversa_id: int, user_text: str, assistant_text: str) 
         db.close()
 
 
-async def _stream_chat(request: ChatRequest) -> AsyncIterator[str]:
-    if not _HAS_ANTHROPIC:
-        yield _sse({"type": "TEXT_MESSAGE_START", "messageId": "err", "role": "assistant"})
-        yield _sse({"type": "TEXT_MESSAGE_CONTENT", "messageId": "err", "delta": "Pacote anthropic não instalado no servidor."})
-        yield _sse({"type": "TEXT_MESSAGE_END", "messageId": "err"})
-        yield _sse({"type": "RUN_FINISHED"})
-        return
+# trava de segurança: uma pergunta não pode virar uma sequência sem fim de chamadas pagas
+_MAX_PASSOS = 15
 
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not api_key:
-        yield _sse({"type": "TEXT_MESSAGE_START", "messageId": "err", "role": "assistant"})
-        yield _sse({"type": "TEXT_MESSAGE_CONTENT", "messageId": "err", "delta": "ANTHROPIC_API_KEY não configurada no servidor."})
-        yield _sse({"type": "TEXT_MESSAGE_END", "messageId": "err"})
+
+def _modelo_escolhido() -> str:
+    db = get_session()
+    try:
+        return llm.modelo_atual(db)
+    finally:
+        db.close()
+
+
+async def _stream_chat(request: ChatRequest) -> AsyncIterator[str]:
+    loop = asyncio.get_event_loop()
+
+    def em_segundo_plano(f, *args):
+        return loop.run_in_executor(None, f, *args)
+
+    def mensagem(texto: str, msg_id: str | None = None):
+        msg_id = msg_id or str(uuid.uuid4())[:8]
+        yield _sse({"type": "TEXT_MESSAGE_START", "messageId": msg_id, "role": "assistant"})
+        for i in range(0, len(texto), 20):
+            yield _sse({"type": "TEXT_MESSAGE_CONTENT", "messageId": msg_id, "delta": texto[i:i + 20]})
+        yield _sse({"type": "TEXT_MESSAGE_END", "messageId": msg_id})
+
+    modelo = await em_segundo_plano(_modelo_escolhido)
+    mensagens = [{"role": m.role, "content": m.content} for m in request.messages]
+    try:
+        conversa = llm.abrir_conversa(modelo, _SYSTEM_PROMPT, TOOLS, mensagens)
+    except llm.ErroLLM as e:
+        for ev in mensagem(str(e)):
+            yield ev
         yield _sse({"type": "RUN_FINISHED"})
         return
 
     # Criar ou recuperar conversa no DB
-    loop = asyncio.get_event_loop()
-    conversa_id, is_new = await loop.run_in_executor(
-        None, _db_criar_ou_obter_conversa, request.thread_id
-    )
+    conversa_id, is_new = await em_segundo_plano(_db_criar_ou_obter_conversa, request.thread_id)
     if is_new:
         yield _sse({"type": "CONVERSA_ID", "conversaId": conversa_id})
 
-    client = _anthropic_lib.Anthropic(api_key=api_key)
-
-    # Converter mensagens
-    messages: list[dict] = [{"role": m.role, "content": m.content} for m in request.messages]
-
-    # Texto do usuário (última mensagem) e texto acumulado do assistente
     user_text = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
-    assistant_text_acc: list[str] = []
+    resposta: list[str] = []
 
-    loop = asyncio.get_event_loop()
-
-    # Loop de agentic tool use
-    while True:
+    for _ in range(_MAX_PASSOS):
         msg_id = str(uuid.uuid4())[:8]
-        text_started = False
-        tool_calls_in_turn: list[dict] = []
-
-        def _call_api(msgs=messages):
-            return client.messages.create(
-                model=MODEL,
-                max_tokens=8192,
-                system=_SYSTEM_PROMPT,
-                tools=TOOLS,  # type: ignore[arg-type]
-                messages=msgs,
-                timeout=120,
-            )
-
         try:
-            response = await loop.run_in_executor(None, _call_api)
-            await loop.run_in_executor(None, gasto_ia.registrar, "maestro", MODEL, response.usage)
-        except Exception as exc:
-            log.exception("Anthropic API error")
-            yield _sse({"type": "TEXT_MESSAGE_START", "messageId": msg_id, "role": "assistant"})
-            yield _sse({"type": "TEXT_MESSAGE_CONTENT", "messageId": msg_id, "delta": f"Erro na API: {exc}"})
-            yield _sse({"type": "TEXT_MESSAGE_END", "messageId": msg_id})
+            passo = await em_segundo_plano(conversa.passo)
+        except llm.ErroLLM as e:
+            log.exception("maestro: %s falhou", modelo)
+            for ev in mensagem(str(e), msg_id):
+                yield ev
             yield _sse({"type": "RUN_FINISHED"})
             return
-
-        # Processar blocos de conteúdo
-        for block in response.content:
-            if block.type == "text":
-                if not text_started:
-                    yield _sse({"type": "TEXT_MESSAGE_START", "messageId": msg_id, "role": "assistant"})
-                    text_started = True
-                # Simular streaming em chunks
-                text = block.text
-                assistant_text_acc.append(text)
-                chunk_size = 20
-                for i in range(0, len(text), chunk_size):
-                    chunk = text[i : i + chunk_size]
-                    yield _sse({"type": "TEXT_MESSAGE_CONTENT", "messageId": msg_id, "delta": chunk})
-                    await asyncio.sleep(0)
-
-            elif block.type == "tool_use":
-                tool_call_id = block.id
-                tool_name = block.name
-                tool_input = dict(block.input) if block.input else {}
-
-                yield _sse({
-                    "type": "TOOL_CALL_START",
-                    "toolCallId": tool_call_id,
-                    "toolCallName": tool_name,
-                    "parentMessageId": msg_id,
-                })
-                yield _sse({
-                    "type": "TOOL_CALL_ARGS_DELTA",
-                    "toolCallId": tool_call_id,
-                    "delta": json.dumps(tool_input, ensure_ascii=False),
-                })
-                yield _sse({"type": "TOOL_CALL_END", "toolCallId": tool_call_id})
-
-                # Executar tool em executor (bloqueante)
-                tool_result = await loop.run_in_executor(
-                    None, _dispatch_tool, tool_name, tool_input
-                )
-                # Emite resultado para o frontend poder renderizar charts/dados
-                yield _sse({
-                    "type": "TOOL_CALL_RESULT",
-                    "toolCallId": tool_call_id,
-                    "toolCallName": tool_name,
-                    "result": json.dumps(tool_result, ensure_ascii=False, default=str),
-                })
-                tool_calls_in_turn.append({
-                    "tool_use_id": tool_call_id,
-                    "result": tool_result,
-                })
-
-        if text_started:
-            yield _sse({"type": "TEXT_MESSAGE_END", "messageId": msg_id})
-
-        # Se stop_reason == "end_turn" ou sem tool calls — terminamos
-        if response.stop_reason == "end_turn" or not tool_calls_in_turn:
-            # Salvar mensagens no DB
-            assistant_text = " ".join(assistant_text_acc).strip()
-            await loop.run_in_executor(
-                None, _db_salvar_mensagens, conversa_id, user_text, assistant_text
-            )
+        except Exception:
+            log.exception("maestro: erro inesperado com %s", modelo)
+            for ev in mensagem("Algo deu errado ao falar com o modelo. Tente de novo ou troque de modelo.", msg_id):
+                yield ev
             yield _sse({"type": "RUN_FINISHED"})
             return
+        await em_segundo_plano(gasto_ia.registrar, "maestro", modelo, passo.uso)
 
-        # Adicionar turn do assistente e resultados das tools
-        messages.append({"role": "assistant", "content": response.content})  # type: ignore[arg-type]
-        tool_results_content = [
-            {
-                "type": "tool_result",
-                "tool_use_id": tc["tool_use_id"],
-                "content": json.dumps(tc["result"], ensure_ascii=False, default=str),
-            }
-            for tc in tool_calls_in_turn
-        ]
-        messages.append({"role": "user", "content": tool_results_content})  # type: ignore[arg-type]
-        # Continua o loop para próxima resposta
+        textos = passo.textos + ([passo.aviso] if passo.aviso else [])
+        if textos:
+            resposta += textos
+            for ev in mensagem("\n\n".join(textos), msg_id):
+                yield ev
+
+        resultados = []
+        for c in passo.chamadas:
+            yield _sse({"type": "TOOL_CALL_START", "toolCallId": c.id, "toolCallName": c.name, "parentMessageId": msg_id})
+            yield _sse({"type": "TOOL_CALL_ARGS_DELTA", "toolCallId": c.id, "delta": json.dumps(c.input, ensure_ascii=False)})
+            yield _sse({"type": "TOOL_CALL_END", "toolCallId": c.id})
+            resultado = await em_segundo_plano(_dispatch_tool, c.name, c.input)
+            # Emite resultado para o frontend poder renderizar charts/dados
+            yield _sse({
+                "type": "TOOL_CALL_RESULT", "toolCallId": c.id, "toolCallName": c.name,
+                "result": json.dumps(resultado, ensure_ascii=False, default=str),
+            })
+            resultados.append((c, resultado))
+        if not resultados:
+            break
+        conversa.resultados(resultados)
+    else:
+        aviso = "Parei aqui: esta pergunta exigiu consultas demais. Tente dividir em partes."
+        resposta.append(aviso)
+        for ev in mensagem(aviso):
+            yield ev
+
+    await em_segundo_plano(_db_salvar_mensagens, conversa_id, user_text, " ".join(resposta).strip())
+    yield _sse({"type": "RUN_FINISHED"})
 
 
 # ── Endpoint ─────────────────────────────────────────────────────────────────
@@ -1178,3 +1123,24 @@ async def maestro_chat(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+# ── Modelo usado ─────────────────────────────────────────────────────────────
+
+class ModeloEscolha(BaseModel):
+    modelo: str
+
+
+@router.get("/modelos")
+def listar_modelos(db: Session = Depends(get_db)):
+    return llm.listar(db)
+
+
+@router.put("/modelo")
+def escolher_modelo(body: ModeloEscolha, db: Session = Depends(get_db)):
+    try:
+        llm.escolher(db, body.modelo)
+    except llm.ErroLLM as e:
+        raise HTTPException(422, str(e))
+    db.commit()
+    return llm.listar(db)

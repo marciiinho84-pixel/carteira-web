@@ -9,6 +9,7 @@ import React, {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
+import SeletorModelo from "@/components/maestro/SeletorModelo";
 import { useAutomacao } from "@/lib/automacao";
 import { gastoIA, reais, COR_SITUACAO_GASTO, type GastoIA } from "@/lib/api";
 
@@ -673,16 +674,15 @@ export default function MaestroPage() {
             </svg>
           </button>
 
-          <div className="flex items-center gap-2 flex-1">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
             <div
-              className="w-6 h-6 rounded-full flex items-center justify-center border"
+              className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center border"
               style={{ background: "rgba(193,95,60,0.14)", borderColor: "rgba(193,95,60,0.3)" }}
             >
               <span className="text-xs font-bold" style={{ color: "var(--accent-strong)" }}>M</span>
             </div>
-            <span className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>Maestro</span>
-            <span className="text-xs" style={{ color: "var(--text-faint)" }}>—</span>
-            <span className="text-xs" style={{ color: "var(--text-faint)" }}>claude-opus-4-8 · 31 tools</span>
+            <span className="hidden sm:inline text-sm font-medium" style={{ color: "var(--text-primary)" }}>Maestro</span>
+            <SeletorModelo bloqueado={streaming} />
           </div>
 
           {/* Automação badge */}

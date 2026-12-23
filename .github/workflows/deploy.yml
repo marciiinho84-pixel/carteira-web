@@ -105,6 +105,7 @@ jobs:
       - name: Injetar secrets no .env da VM
         env:
           BRAVE_KEY: ${{ secrets.BRAVE_API_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           gcloud compute ssh carteira-clean \
             --zone=us-central1-a \
@@ -117,6 +118,17 @@ jobs:
               else \
                 echo 'BRAVE_API_KEY=$BRAVE_KEY' | sudo tee -a \$ENV_FILE > /dev/null; \
               fi"
+          # só mexe na chave do Gemini quando ela existe no GitHub
+          if [ -n "$GEMINI_KEY" ]; then
+            printf '%s' "$GEMINI_KEY" | gcloud compute ssh carteira-clean \
+              --zone=us-central1-a \
+              --tunnel-through-iap \
+              --quiet \
+              --command="ENV_FILE=/home/marciiinho84/carteira-web/.env && \
+                CHAVE=\$(cat) && \
+                sudo sed -i '/^GEMINI_API_KEY=/d' \$ENV_FILE && \
+                echo \"GEMINI_API_KEY=\$CHAVE\" | sudo tee -a \$ENV_FILE > /dev/null"
+          fi
 
       # Tudo que pode falhar (baixar, backup) vem antes de trocar os containers.
       # As imagens baixadas recebem os nomes que o docker-compose.yml já usa.
