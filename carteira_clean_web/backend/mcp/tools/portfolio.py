@@ -2937,7 +2937,73 @@ def fn_consultar_indicadores_balanco(ticker: str) -> dict:
     return {
         "ticker": ticker, "trimestres": trimestres, "observacoes": sorted(notas),
         "indicadores_que_o_app_mede": {k: f"{n} ({u}), {o}" for k, (n, u, o) in INDICADORES.items()},
-        "fonte": fonte_do_balanco(ticker) + ". Uma baixa contábil derruba a margem por 4 trimestres" if trimestres else SEM_BALANCO,
+        "fonte": fonte_do_balanco(ticker) if trimestres else SEM_BALANCO,
+    }
+
+
+def _estado_da_carteira() -> dict:
+    from carteira_clean_web.backend.api import cache as engine_cache
+
+    return engine_cache.get_estado() if engine_cache.esta_calculado() else {}
+
+
+def fn_consultar_contexto_tese(tese_id: int) -> dict:
+    """Tudo que precisa ser visto antes de propor critérios: a tese, a posição,
+    o preço, o RSI, os alertas já disparados e o que o app já acompanha."""
+    from carteira_clean_web.backend.db.models import Alerta, Evento, Tese, TeseCriterio
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.avisos_queda import QUEDA_DEMAIS, QUEDA_DIA, QUEDA_SWING
+    from carteira_clean_web.backend.engine.avisos_rsi import (
+        DIV_LIQ_EBITDA_MAX, MARGEM_EBITDA_MIN, RSI_ENTRADA, RSI_SAIDA, ultima_leitura,
+    )
+
+    with get_session() as db:
+        t = db.get(Tese, tese_id)
+        if t is None:
+            return {"erro": f"tese {tese_id} não encontrada"}
+        leitura = ultima_leitura(db, t.ticker)
+        preco = leitura["preco"] if leitura else None
+
+        estado = _estado_da_carteira()
+        pos = (estado.get("posicoes") or {}).get(t.ticker)
+        if not estado:
+            posicao = {"situacao": "desconhecida: carteira ainda não calculada"}
+        elif pos is None or pos.qtd <= 1e-9:
+            posicao = {"situacao": "SEM POSIÇÃO: a tese é de entrada, ou a posição já foi vendida"}
+        else:
+            posicao = {"situacao": "COM POSIÇÃO", "qtd": pos.qtd, "custo_medio": pos.custo_medio}
+            if preco and pos.custo_medio:
+                posicao["resultado_pct"] = round((preco / pos.custo_medio - 1) * 100, 1)
+        venda = (
+            db.query(Evento).filter(Evento.ativo == t.ticker, Evento.tipo == "VENDA")
+            .order_by(Evento.data.desc()).first()
+        )
+        if venda is not None:
+            posicao["ultima_venda"] = {"data": str(venda.data), "preco": venda.preco}
+
+        alertas = [
+            {
+                "tipo": a.tipo, "condicao": f"{a.condicao} {a.valor_gatilho}",
+                "situacao": f"JÁ DISPAROU em {a.disparado_em:%d/%m/%Y}" if a.disparado_em else "aguardando",
+            }
+            for a in db.query(Alerta).filter(Alerta.ativo == t.ticker, Alerta.ativo_bool == 1)
+        ]
+        swing = t.bloco_ips == "SWING_TRADE"
+        ja_acompanha = [
+            f"queda de {QUEDA_DIA:.0f}% num único dia (com posição)",
+            f"queda de {QUEDA_SWING if swing else QUEDA_DEMAIS:.0f}% desde a compra (com posição)",
+            f"RSI {RSI_ENTRADA:.0f}, só com dívida líquida/EBITDA até {DIV_LIQ_EBITDA_MAX}x e margem EBITDA de {MARGEM_EBITDA_MIN}% ou mais",
+            f"RSI {RSI_SAIDA:.0f} (com posição)" + (": ponto de avaliar a saída do swing" if swing else ""),
+        ]
+        criterios = [
+            {"descricao": c.descricao, "estado": c.estado, "situacao": c.situacao}
+            for c in db.query(TeseCriterio).filter(TeseCriterio.tese_id == tese_id, TeseCriterio.estado != "RECUSADO")
+        ]
+        tese = t.to_dict()
+    return {
+        "tese": tese, "posicao": posicao, "leitura_de_mercado": leitura or "sem leitura recente de preço e RSI",
+        "alertas_do_ativo": alertas, "o_app_ja_acompanha": ja_acompanha, "criterios_existentes": criterios,
+        "balanco": fn_consultar_indicadores_balanco(tese["ticker"]),
     }
 
 
@@ -2967,13 +3033,22 @@ def fn_propor_criterios_tese(tese_id: int, criterios: list[dict]) -> dict:
         t = db.get(Tese, tese_id)
         if t is None:
             return {"erro": f"tese {tese_id} não encontrada"}
+        if t.bloco_ips == "SWING_TRADE":
+            for i, n in enumerate(novos, 1):
+                if n["periodos"] > 1:
+                    return {"erro": f"critério {i}: em swing o critério vale a cada balanço; use periodos=1. "
+                                    "Esperar dois resultados são cerca de seis meses"}
         db.query(TeseCriterio).filter_by(tese_id=tese_id, estado="PROPOSTO").delete()
+        resultados = tc.resultados_das_posicoes(_estado_da_carteira())
         out = []
         for n in novos:
             c = TeseCriterio(tese_id=tese_id, estado="PROPOSTO", origem="maestro", criado_em=datetime.utcnow(), **n)
-            tc.medir(db, c, t.ticker, {})
+            tc.medir(db, c, t.ticker, resultados)
             db.add(c)
+            teste = tc.disparos_do_criterio(db, c, t.ticker)
             out.append({"descricao": c.descricao, "situacao_se_valesse_hoje": c.situacao,
-                        "valor_atual": tc.numero(c.valor_atual, c.indicador), "nota": c.nota})
+                        "valor_atual": tc.numero(c.valor_atual, c.indicador), "nota": c.nota,
+                        "teria_acionado_em": "sem histórico para testar" if teste is None
+                        else [str(d) for d in teste] or "nunca, no histórico disponível"})
         db.commit()
     return {"ok": True, "propostos": out, "proximo_passo": f"o investidor aprova ou recusa cada um em /teses/{tese_id}"}

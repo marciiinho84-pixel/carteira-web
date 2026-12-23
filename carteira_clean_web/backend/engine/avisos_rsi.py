@@ -118,15 +118,20 @@ def _guardar_leitura(db: Session, ticker: str, d: dict, rsi: float, agora: datet
     est.atualizado_em = datetime.utcnow()
 
 
+def ultima_leitura(db: Session, ticker: str) -> dict | None:
+    est = db.query(VarreduraEstado).filter_by(categoria="RSI", chave=f"leitura:{ticker}").first()
+    return json.loads(est.valor) if est is not None else None
+
+
 def regra_swing(db: Session, tese: Tese) -> dict | None:
     """A regra de entrada e saída do usuário aplicada à tese de swing. RSI em 70
     não derruba a tese: é o ponto em que ela pode ter cumprido o papel."""
     if tese.bloco_ips != "SWING_TRADE":
         return None
     out = {"entrada": RSI_ENTRADA, "saida": RSI_SAIDA, "rsi": None, "zona": None}
-    est = db.query(VarreduraEstado).filter_by(categoria="RSI", chave=f"leitura:{tese.ticker}").first()
-    if est is not None:
-        out.update(json.loads(est.valor))
+    leitura = ultima_leitura(db, tese.ticker)
+    if leitura is not None:
+        out.update(leitura)
         out["zona"] = "ENTRADA" if out["rsi"] <= RSI_ENTRADA else "SAIDA" if out["rsi"] >= RSI_SAIDA else "ESPERA"
     return out
 

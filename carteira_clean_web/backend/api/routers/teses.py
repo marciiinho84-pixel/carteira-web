@@ -169,13 +169,14 @@ def _resultados() -> dict[str, float]:
     return tc.resultados_das_posicoes(engine_cache.get_estado()) if engine_cache.esta_calculado() else {}
 
 
-def _criterio_out(c: TeseCriterio, historico: list[dict]) -> dict:
+def _criterio_out(c: TeseCriterio, historico: list[dict], disparos: list | None = None) -> dict:
     nome, unidade, origem = tc.INDICADORES.get(c.indicador, (None, None, None))
     return {
         **c.to_dict(), "indicador_nome": nome, "unidade": unidade, "origem_dado": origem,
         "valor_texto": tc.numero(c.valor_atual, c.indicador),
         "limite_texto": tc.numero(c.limite, c.indicador) if c.limite is not None else None,
         "historico": historico,
+        "teria_acionado": disparos,  # None = sem histórico para testar
     }
 
 
@@ -195,7 +196,7 @@ def listar_criterios(tese_id: int, db: Session = Depends(get_db)):
     )
     return {
         "swing": regra_swing(db, t),
-        "criterios": [_criterio_out(c, historico.get(c.indicador, [])[-5:]) for c in itens],
+        "criterios": [_criterio_out(c, historico.get(c.indicador, [])[-5:], tc.disparos_do_criterio(db, c, t.ticker)) for c in itens],
         "indicadores": [{"codigo": k, "nome": n, "unidade": u, "origem": o} for k, (n, u, o) in tc.INDICADORES.items()],
     }
 

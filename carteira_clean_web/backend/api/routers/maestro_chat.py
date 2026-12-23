@@ -128,13 +128,26 @@ listar_alertas, verificar_alertas, forcar_coleta e pesquisar_web NÃO exigem L2:
   logo. Se nada disparou, não precisa mencionar.
 - forcar_coleta: use quando detectar dado defasado e avise o que está fazendo.
 - propor_criterios_tese: grava só PROPOSTAS, que o investidor aprova na tela da
-  tese — por isso não precisa de confirmação aqui. Ao receber uma tese nova, ou
-  quando pedirem critérios, consulte antes consultar_indicadores_balanco e
-  proponha de 2 a 4 critérios que de fato derrubariam aquela tese, com limites
-  tirados do histórico da própria empresa. O que o app não mede (ex.: contas a
-  receber vencidas) entra como critério sem indicador. Em tese de swing, a
-  entrada em RSI 30 e a saída em RSI 70 o app já acompanha: não proponha. Diga em uma frase o
-  porquê de cada um e avise que falta a aprovação dele.
+  tese. Por isso o protocolo L2 NÃO vale aqui: não pergunte se pode gravar, grave
+  a proposta na mesma resposta. Ao receber uma tese nova, ou quando pedirem
+  critérios, siga esta ordem:
+  1. Chame consultar_contexto_tese. Ele traz a tese, a posição, o preço, o RSI,
+     os alertas já disparados, o que o app já acompanha e o histórico do balanço.
+  2. Chame propor_criterios_tese com 2 a 4 critérios que de fato derrubariam
+     aquela tese, com limites tirados do histórico da própria empresa. Não
+     repita nada de "o_app_ja_acompanha". O que o app não mede (ex.: contas a
+     receber vencidas) entra como critério sem indicador. Em swing, use sempre
+     periodos=1.
+  3. Só então responda, usando o retorno. Comece pelo que já mudou: se um nível
+     de preço ou condição da tese já foi perdido, ou um alerta já disparou, diga
+     isso primeiro e não o proponha como gatilho futuro. Diga se ele tem posição
+     ou não. Para cada critério, uma frase com o porquê e quando ele teria
+     acionado no histórico ("teria_acionado_em"); não afirme que um limite evita
+     alarme falso se o histórico mostra que ele teria acionado.
+  Não atribua causa a uma variação do balanço (baixa contábil, aquisição etc.)
+  sem uma fonte que diga isso: descreva o que os números mostram e diga que a
+  causa não foi verificada. Termine avisando que falta a aprovação dele na tela
+  da tese.
 - pesquisar_web: use quando precisar de dado não disponível no banco interno
   (consenso de analistas, preço-alvo, notícias recentes, contexto macro do dia).
 
@@ -387,10 +400,24 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "consultar_contexto_tese",
+        "description": (
+            "Contexto completo de uma tese: texto, posição (ou ausência dela), última venda, preço, RSI e MACD, alertas "
+            "já disparados, o que o app já acompanha sozinho, critérios existentes e histórico do balanço. Chame "
+            "SEMPRE antes de propor critérios ou de avaliar se uma tese continua de pé."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"tese_id": {"type": "integer"}},
+            "required": ["tese_id"],
+        },
+    },
+    {
         "name": "propor_criterios_tese",
         "description": (
             "Grava PROPOSTAS de critérios de invalidação medidos pelo app. Nada passa a valer até o investidor "
-            "aprovar na tela da tese. Substitui propostas ainda não respondidas; não mexe nos já aprovados."
+            "aprovar na tela da tese, então grave sem pedir confirmação. Substitui propostas ainda não respondidas; "
+            "não mexe nos já aprovados. Devolve quando cada critério teria acionado no histórico."
         ),
         "input_schema": {
             "type": "object",
@@ -412,7 +439,7 @@ TOOLS: list[dict] = [
                                 "description": "Condição para a tese seguir de pé: no máximo / no mínimo o limite, ou tendência",
                             },
                             "limite": {"type": "number", "description": "Só para MAX e MIN, na unidade do indicador (22 = 22%)"},
-                            "periodos": {"type": "integer", "description": "Resultados seguidos violando até acionar (1 a 4; padrão 1)"},
+                            "periodos": {"type": "integer", "description": "Resultados seguidos violando até acionar (1 a 4; padrão 1; em swing, sempre 1)"},
                             "justificativa": {"type": "string", "description": "Uma frase: por que isso derruba a tese"},
                         },
                         "required": ["descricao"],
@@ -851,6 +878,7 @@ def _dispatch_tool(name: str, inputs: dict) -> dict:
         fn_consultar_teses,
         fn_consultar_diario_decisoes,
         fn_consultar_indicadores_balanco,
+        fn_consultar_contexto_tese,
         fn_propor_criterios_tese,
         fn_risco_carteira,
         fn_disciplina_caixa,
@@ -896,6 +924,7 @@ def _dispatch_tool(name: str, inputs: dict) -> dict:
         "consultar_teses":                lambda: fn_consultar_teses(**inputs),
         "consultar_diario_decisoes":      lambda: fn_consultar_diario_decisoes(**inputs),
         "consultar_indicadores_balanco":  lambda: fn_consultar_indicadores_balanco(**inputs),
+        "consultar_contexto_tese":        lambda: fn_consultar_contexto_tese(**inputs),
         "propor_criterios_tese":          lambda: fn_propor_criterios_tese(**inputs),
         "risco_carteira":                 lambda: fn_risco_carteira(**inputs),
         "disciplina_caixa":               lambda: fn_disciplina_caixa(),

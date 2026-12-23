@@ -24,6 +24,7 @@ interface Criterio {
   periodo_atual: string | null;
   nota: string | null;
   historico: { periodo: string; texto: string }[];
+  teria_acionado?: string[] | null;
 }
 
 interface Swing {
@@ -153,7 +154,7 @@ export default function CriteriosTese({ teseId, ticker }: { teseId: number; tick
 
   const propostos = criterios?.filter((c) => c.estado === "PROPOSTO") ?? [];
   const ativos = criterios?.filter((c) => c.estado === "ATIVO") ?? [];
-  const pergunta = `Proponha critérios de invalidação para a minha tese de ${ticker} (tese ${teseId})`;
+  const pergunta = `Proponha critérios de invalidação para a minha tese de ${ticker} (tese ${teseId}). Deixe gravados como proposta para eu aprovar na tela da tese.`;
 
   function linha(c: Criterio) {
     const s = SITUACAO[c.situacao];
@@ -175,6 +176,13 @@ export default function CriteriosTese({ teseId, ticker }: { teseId: number; tick
         {c.historico.length > 1 && (
           <p className="text-xs" style={{ ...mono, color: "var(--text-faint)" }}>
             {c.historico.map((h) => `${trimestre(h.periodo)} ${h.texto}`).join("  →  ")}
+          </p>
+        )}
+        {c.teria_acionado && c.indicador !== "SELIC_META" && (
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            {c.teria_acionado.length
+              ? `No histórico, teria acionado em ${c.teria_acionado.map(trimestre).join(", ")}.`
+              : "No histórico disponível, nunca teria acionado."}
           </p>
         )}
         {c.nota && <p className="text-xs italic" style={{ color: "var(--text-faint)" }}>{c.nota}</p>}

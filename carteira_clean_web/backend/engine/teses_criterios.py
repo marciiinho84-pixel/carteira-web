@@ -104,6 +104,19 @@ def avaliar(serie: list[tuple[date, float]], regra: str, limite: float | None, p
     return "OK"
 
 
+def disparos(serie: list[tuple[date, float]], regra: str, limite: float | None, periodos: int) -> list[date]:
+    """Em que resultados do histórico o critério teria sido acionado."""
+    return [serie[i][0] for i in range(len(serie)) if avaliar(serie[:i + 1], regra, limite, periodos) == "ACIONADO"]
+
+
+def disparos_do_criterio(db: Session, c: TeseCriterio, ticker: str) -> list[date] | None:
+    """None quando não há histórico para testar (manual, posição, sem balanço)."""
+    if c.indicador is None or c.indicador == "RESULTADO_POSICAO":
+        return None
+    serie, _ = _serie(db, ticker, c.indicador, {})
+    return disparos(serie, c.regra, c.limite, c.periodos) if len(serie) > 1 else None
+
+
 # ─── De onde vem cada série ─────────────────────────────────────────────────
 
 def _serie(db: Session, ticker: str, indicador: str, resultados: dict[str, float]) -> tuple[list, str | None]:
