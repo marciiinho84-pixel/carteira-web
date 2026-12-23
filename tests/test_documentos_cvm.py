@@ -177,10 +177,11 @@ def test_mapa_oficial_preenche_cnpj_vazio_sem_sobrescrever(Session):
     db.add_all([Ativo(ticker="MATD3", composite="Gerida"), Ativo(ticker="ITUB3", composite="Gerida", cnpj_cvm="manual")])
     db.commit()
     with patch.object(dc, "_baixar_fca", return_value=_zip_fca()):
-        assert dc.atualizar_mapa_cvm(2026)["linhas_gravadas"] == 1
+        # 1 do cadastro + a Aura, que não informa o código de negociação lá
+        assert dc.atualizar_mapa_cvm(2026)["linhas_gravadas"] == 2
         dc.atualizar_mapa_cvm(2026)  # idempotente
     db = Session()
-    assert db.query(EmpresaCVM).one().codigo_cvm == "25690"
+    assert db.query(EmpresaCVM).filter_by(ticker="MATD3").one().codigo_cvm == "25690"
     assert {a.ticker: a.cnpj_cvm for a in db.query(Ativo).all()} == {"MATD3": "16676520000159", "ITUB3": "manual"}
 
 

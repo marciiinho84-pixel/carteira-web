@@ -41,6 +41,8 @@ const campo = { background: "var(--bg-app)", borderColor: "var(--border)", color
 
 function trimestre(iso: string): string {
   const [a, m] = iso.split("-").map(Number);
+  // ano fiscal fora do calendário (Dell fecha em outubro): mostra o mês
+  if (m % 3 !== 0) return `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][m - 1]}/${String(a).slice(2)}`;
   return `${Math.ceil(m / 3)}T${String(a).slice(2)}`;
 }
 function lerNumero(txt: string): number {

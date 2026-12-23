@@ -258,3 +258,80 @@ def test_ajuste_invalido_e_recusado_sem_alterar(db):
     with pytest.raises(HTTPException):
         rt.atualizar_criterio(1, rt.CriterioUpdate(estado="PROPOSTO"), db)
     assert db.get(TeseCriterio, 1).periodos == 1
+
+
+# ─── Bancos (Banco Central), BDRs (SEC) e reservas ──────────────────────────
+
+def test_sem_depreciacao_informada_nao_inventa_ebitda():
+    i = _calc([l for l in _empresa() if l[5] != DA[0]])
+    assert i["MARGEM_EBITDA"] is None and "depreciação" in i["notas"]["DIV_LIQ_EBITDA"]
+    assert i["MARGEM_LIQUIDA"] is not None
+
+
+def test_seguradora_tem_divida_bruta():
+    i = _calc(_empresa(extra_bpp=[("2.01.05.02.09", "Passivos de contratos de seguro", 5000)]))
+    assert i["DIV_BRUTA_EBITDA"] == pytest.approx(1000 / 510)
+
+
+def test_banco_lucro_do_semestre_nao_e_contado_em_dobro():
+    from carteira_clean_web.backend.engine import indicadores_bcb as bc
+    tri = bc._trimestres(date(2026, 12, 22), 5)
+    assert (tri[0], tri[-1]) == (date(2025, 9, 30), date(2026, 9, 30))
+    # 10 por trimestre: junho e dezembro acumulam 20
+    contas = {d: {"Lucro Líquido": 20.0 if d.month in (6, 12) else 10.0, "Patrimônio Líquido": 200.0,
+                  "Índice de Basileia": 0.15, "Total Geral": 1000.0, "Inadimplência": 25.0} for d in tri}
+    u = bc.calcular(contas)[-1]
+    assert (u["ROE"], u["BASILEIA"], u["INADIMPLENCIA"]) == (pytest.approx(20.0), pytest.approx(15.0), pytest.approx(2.5))
+    del contas[tri[-1]]["Total Geral"]  # BC ainda não publicou: não vira buraco
+    assert "INADIMPLENCIA" not in bc.calcular(contas)[-1]
+
+
+def _fato(*linhas, un="USD"):
+    return {"units": {un: [{"start": a, "end": b, "val": v, "filed": f} for a, b, v, f in linhas]}}
+
+
+def _fatos_sec():
+    ano, acum, antes = ("2025-02-01", "2026-01-30"), ("2026-01-31", "2026-10-30"), ("2025-02-01", "2025-10-31")
+    def flx(a, b, c):
+        return _fato((*ano, a, "2026-03-01"), (*acum, b, "2026-12-01"), (*antes, c, "2025-12-01"))
+    def sld(v):
+        return _fato((None, "2026-10-30", v, "2026-12-01"))
+    return {"us-gaap": {
+        "Revenues": flx(1000, 900, 700), "OperatingIncomeLoss": flx(100, 120, 70), "NetIncomeLoss": flx(60, 70, 40),
+        "NetCashProvidedByUsedInOperatingActivities": flx(80, 60, 50), "DepreciationDepletionAndAmortization": flx(40, 30, 30),
+        "LongTermDebtNoncurrent": sld(300), "DebtCurrent": sld(100), "CashAndCashEquivalentsAtCarryingValue": sld(160)}}
+
+
+def test_sec_doze_meses_com_ano_fiscal_fora_do_calendario():
+    from carteira_clean_web.backend.engine import indicadores_sec as se
+    u = se.calcular(_fatos_sec())[-1]
+    assert u["periodo"] == date(2026, 10, 30)
+    assert u["DIV_LIQ_EBITDA"] == pytest.approx(240 / 190)   # EBIT 150 + D&A 40
+    assert u["DIV_BRUTA_EBITDA"] == pytest.approx(400 / 190)
+    assert u["MARGEM_LIQUIDA"] == pytest.approx(90 / 1200 * 100)
+
+
+def test_sec_vale_a_reapresentacao_e_falta_de_conta_nao_vira_zero():
+    from carteira_clean_web.backend.engine import indicadores_sec as se
+    f = _fatos_sec()
+    f["us-gaap"]["DebtCurrent"]["units"]["USD"].insert(0, {"end": "2026-10-30", "val": 9, "filed": "2026-12-20"})
+    assert se.calcular(f)[-1]["DIV_BRUTA_EBITDA"] == pytest.approx(309 / 190)
+    del f["us-gaap"]["LongTermDebtNoncurrent"]
+    u = se.calcular(f)[-1]
+    assert u["DIV_LIQ_EBITDA"] is None and "não informada" in u["notas"]["DIV_LIQ_EBITDA"]
+
+
+def test_uma_fonte_fora_do_ar_nao_derruba_as_outras(db):
+    from contextlib import nullcontext
+    linha = {"periodo": T4, "ROE": 20.0, "notas": {}}
+    job = SimpleNamespace(linhas_gravadas=0, linhas_invalidas=0)
+    with patch.object(tc, "get_session", side_effect=lambda: nullcontext(db)), \
+         patch.object(tc, "registrar_job_run", return_value=nullcontext(job)), \
+         patch.object(tc, "_da_cvm", side_effect=OSError("fora do ar")), \
+         patch("carteira_clean_web.backend.engine.indicadores_bcb.coletar", return_value={"ITUB3": [linha]}), \
+         patch("carteira_clean_web.backend.engine.indicadores_sec.coletar", return_value={}):
+        with pytest.raises(RuntimeError, match="CVM"):
+            tc.coletar_indicadores(["ITUB3"])
+    assert tc._serie(db, "ITUB3", "ROE", {}) == ([(T4, 20.0)], None)
+    assert "não se aplica" in tc._serie(db, "ITUB3", "DIV_LIQ_EBITDA", {})[1]
+    assert "sem balanço oficial" in tc._serie(db, "SMAL11", "ROE", {})[1]

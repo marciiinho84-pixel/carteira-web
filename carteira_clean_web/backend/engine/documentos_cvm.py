@@ -53,6 +53,12 @@ class RadIndisponivel(RuntimeError):
     """O RAD pediu captcha, devolveu erro ou mudou de formato."""
 
 
+# Empresas que preenchem o Formulário Cadastral sem o código de negociação
+_SEM_TICKER_NO_FCA = {
+    "AURA33": {"cnpj": "07857093000114", "codigo_cvm": "80187", "nome": "AURA MINERALS INC."},
+}
+
+
 def _so_digitos(txt) -> str:
     return "".join(c for c in str(txt or "") if c.isdigit())
 
@@ -112,6 +118,7 @@ def atualizar_mapa_cvm(ano: int | None = None) -> dict:
         if not mapa:
             raise ValueError("Formulário Cadastral sem nenhum ticker — formato mudou?")
 
+        mapa = {**_SEM_TICKER_NO_FCA, **mapa}
         agora = datetime.utcnow()
         with get_session() as db:
             atuais = {e.ticker: e for e in db.query(EmpresaCVM).all()}

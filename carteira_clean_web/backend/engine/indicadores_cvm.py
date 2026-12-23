@@ -163,17 +163,16 @@ def calcular_indicadores(demonstracoes: dict) -> list[dict]:
         saldo = demonstracoes.get((str(fim), None), {})
         v = {c: _doze_meses(demonstracoes, fim, c) for c in ("receita", "ebit", "lucro", "caixa_op", "da")}
         ebitda = v["ebit"] + abs(v["da"]) if None not in (v["ebit"], v["da"]) else None
-        divida = None
+        divida = bruta = None
         if "divida_cp" in saldo and "divida_lp" in saldo and "caixa" in saldo:
-            divida = (
-                saldo["divida_cp"] + saldo["divida_lp"] + saldo.get("divida_outros", 0.0)
-                - saldo["caixa"] - saldo.get("aplicacoes", 0.0)
-            )
+            bruta = saldo["divida_cp"] + saldo["divida_lp"] + saldo.get("divida_outros", 0.0)
+            divida = bruta - saldo["caixa"] - saldo.get("aplicacoes", 0.0)
         tem_seguros = saldo.get("seguros", 0.0) > 0
         if tem_seguros:
             divida = None
         ind = {
             "DIV_LIQ_EBITDA": _div(divida, ebitda),
+            "DIV_BRUTA_EBITDA": _div(bruta, ebitda),
             "MARGEM_EBITDA": _pct(_div(ebitda, v["receita"])),
             "MARGEM_LIQUIDA": _pct(_div(v["lucro"], v["receita"])),
             "CAIXA_SOBRE_LUCRO": _pct(_div(v["caixa_op"], v["lucro"])),
@@ -184,7 +183,10 @@ def calcular_indicadores(demonstracoes: dict) -> list[dict]:
             "caixa_operacional_12m": v["caixa_op"], "divida_liquida": divida,
             **ind,
             "notas": {
-                k: _motivo(k, "divida_cp" not in saldo, tem_seguros, ebitda, v["lucro"])
+                # Aura: entrega o balanço sem abrir a depreciação; sem ela não há EBITDA
+                k: "a empresa não informa a depreciação em separado: o EBITDA não pode ser calculado"
+                if "EBITDA" in k and v["ebit"] is not None and v["da"] is None
+                else _motivo(k, "divida_cp" not in saldo, tem_seguros, ebitda, v["lucro"])
                 for k, x in ind.items() if x is None
             },
         })
@@ -195,9 +197,9 @@ def _motivo(indicador: str, banco: bool, seguros: bool, ebitda: float | None, lu
     """Por que o indicador ficou vazio. Prejuízo não é "sem dado": é notícia."""
     if banco and indicador != "CAIXA_SOBRE_LUCRO":
         return "balanço no formato de banco: dívida e margem não se aplicam"
-    if indicador == "DIV_LIQ_EBITDA":
-        if seguros:
-            return "tem seguradora: o caixa inclui reservas de segurados e a dívida líquida não é comparável"
+    if indicador == "DIV_LIQ_EBITDA" and seguros:
+        return "tem seguradora: o caixa inclui reservas de segurados. Use a dívida bruta / EBITDA"
+    if indicador.startswith("DIV_"):
         if ebitda is not None and ebitda <= 0:
             return "EBITDA negativo em 12 meses: não há geração para comparar com a dívida"
     if indicador == "CAIXA_SOBRE_LUCRO" and lucro is not None and lucro <= 0:

@@ -28,14 +28,31 @@ log = get_logger("teses_criterios")
 
 # código: (nome, unidade, origem)
 INDICADORES = {
-    "DIV_LIQ_EBITDA": ("Dívida líquida / EBITDA", "x", "balanço (CVM), 12 meses"),
-    "MARGEM_EBITDA": ("Margem EBITDA", "%", "balanço (CVM), 12 meses"),
-    "MARGEM_LIQUIDA": ("Margem líquida", "%", "balanço (CVM), 12 meses"),
-    "CAIXA_SOBRE_LUCRO": ("Caixa das operações / lucro", "%", "balanço (CVM), 12 meses"),
+    "DIV_LIQ_EBITDA": ("Dívida líquida / EBITDA", "x", "balanço oficial, 12 meses"),
+    "DIV_BRUTA_EBITDA": ("Dívida bruta / EBITDA", "x", "balanço oficial, 12 meses; para quem tem seguradora"),
+    "MARGEM_EBITDA": ("Margem EBITDA", "%", "balanço oficial, 12 meses"),
+    "MARGEM_LIQUIDA": ("Margem líquida", "%", "balanço oficial, 12 meses"),
+    "CAIXA_SOBRE_LUCRO": ("Caixa das operações / lucro", "%", "balanço oficial, 12 meses"),
+    "ROE": ("ROE (rentabilidade)", "%", "Banco Central, 12 meses; só bancos"),
+    "BASILEIA": ("Índice de Basileia", "%", "Banco Central; só bancos"),
+    "INADIMPLENCIA": ("Inadimplência", "%", "Banco Central; só bancos"),
     "SELIC_META": ("Selic", "% a.a.", "Banco Central"),
     "RESULTADO_POSICAO": ("Resultado da posição", "%", "sua carteira"),
 }
-_DA_CVM = ("DIV_LIQ_EBITDA", "MARGEM_EBITDA", "MARGEM_LIQUIDA", "CAIXA_SOBRE_LUCRO")
+_DE_BALANCO = tuple(INDICADORES)[:8]  # os que ficam na tabela indicadores_cvm
+SEM_BALANCO = "sem balanço oficial para este ativo (ETF, fundo ou ainda não coletado)"
+
+
+def fonte_do_balanco(ticker: str) -> str:
+    from . import indicadores_bcb, indicadores_sec
+
+    if ticker in indicadores_sec.CIK:
+        return "SEC, na moeda da empresa; ASML, Nokia e Sigma só publicam uma vez por ano"
+    if ticker in indicadores_bcb.CONGLOMERADO:
+        return "Banco Central (IF.data), conglomerado no Brasil, lucro contábil"
+    return "CVM (ITR/DFP); dívida sem arrendamento, EBITDA contábil sem ajustes"
+
+
 REGRAS = ("MAX", "MIN", "NAO_SUBIR", "NAO_CAIR")
 _FAIXA_ATENCAO = 0.10  # a menos de 10% do limite já merece olhar
 
@@ -90,13 +107,14 @@ def avaliar(serie: list[tuple[date, float]], regra: str, limite: float | None, p
 
 def _serie(db: Session, ticker: str, indicador: str, resultados: dict[str, float]) -> tuple[list, str | None]:
     """([(data, valor)], nota)."""
-    if indicador in _DA_CVM:
+    if indicador in _DE_BALANCO:
         linhas = (
             db.query(IndicadorCVM).filter_by(ticker=ticker, indicador=indicador)
             .order_by(IndicadorCVM.periodo).all()
         )
         if not linhas:
-            return [], "sem balanço na CVM para este ativo (BDR, ETF ou ainda não coletado)"
+            tem_outros = db.query(IndicadorCVM.id).filter_by(ticker=ticker).first()
+            return [], "indicador não se aplica a este ativo" if tem_outros else SEM_BALANCO
         # buraco no último trimestre: não apresenta um número velho como atual
         if linhas[-1].valor is None:
             return [], linhas[-1].nota or "indicador não se aplica a esta empresa"
@@ -196,36 +214,55 @@ def avaliar_teses(db: Session, emitir, resultados: dict[str, float]) -> int:
 
 # ─── Coleta dos indicadores ─────────────────────────────────────────────────
 
-def coletar_indicadores(tickers: list[str]) -> dict:
-    """Recalcula os indicadores trimestrais das empresas da carteira e das teses."""
+def _da_cvm(alvo: set[str]) -> dict[str, list[dict]]:
     from .indicadores_cvm import coletar
+
+    with get_session() as db:
+        codigos: dict[str, list[str]] = {}
+        for ticker, codigo in db.query(EmpresaCVM.ticker, EmpresaCVM.codigo_cvm).filter(EmpresaCVM.ticker.in_(alvo)):
+            codigos.setdefault(codigo, []).append(ticker)
+    if not codigos:
+        return {}
+    return {t: tri for codigo, tri in coletar(set(codigos)).items() for t in codigos[codigo]}
+
+
+def _gravar(ticker: str, trimestres: list[dict]) -> int:
+    agora, n = datetime.utcnow(), 0
+    with get_session() as db:
+        atuais = {(i.periodo, i.indicador): i for i in db.query(IndicadorCVM).filter_by(ticker=ticker)}
+        for t in trimestres:
+            for ind in _DE_BALANCO:
+                if ind not in t:
+                    continue
+                i = atuais.get((t["periodo"], ind))
+                if i is None:
+                    i = IndicadorCVM(ticker=ticker, periodo=t["periodo"], indicador=ind)
+                    db.add(i)
+                i.valor, i.nota, i.calculado_em = t[ind], t["notas"].get(ind), agora
+                n += 1
+        db.commit()
+    return n
+
+
+def coletar_indicadores(tickers: list[str]) -> dict:
+    """Recalcula os indicadores dos ativos da carteira e das teses: CVM
+    (empresas), Banco Central (bancos) e SEC (BDRs)."""
+    from . import indicadores_bcb, indicadores_sec
 
     with registrar_job_run("indicadores_cvm") as job:
         with get_session() as db:
             alvo = {t.upper() for t in tickers} | {t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA")}
-            codigos: dict[str, list[str]] = {}
-            for ticker, codigo in db.query(EmpresaCVM.ticker, EmpresaCVM.codigo_cvm).filter(EmpresaCVM.ticker.in_(alvo)):
-                codigos.setdefault(codigo, []).append(ticker)
-        if not codigos:
-            return {"linhas_gravadas": 0, "linhas_invalidas": 0}
-
-        agora, n, vazias = datetime.utcnow(), 0, 0
-        for codigo, trimestres in coletar(set(codigos)).items():
-            if not trimestres:
-                vazias += 1
-                continue
-            with get_session() as db:
-                for ticker in codigos[codigo]:
-                    atuais = {(i.periodo, i.indicador): i for i in db.query(IndicadorCVM).filter_by(ticker=ticker)}
-                    for t in trimestres:
-                        for ind in _DA_CVM:
-                            i = atuais.get((t["periodo"], ind))
-                            if i is None:
-                                i = IndicadorCVM(ticker=ticker, periodo=t["periodo"], indicador=ind)
-                                db.add(i)
-                            i.valor, i.calculado_em = t[ind], agora
-                            i.nota = t["notas"].get(ind)
-                            n += 1
-                db.commit()
+        n, vazias, falhas = 0, 0, []
+        for nome, fonte in (("CVM", _da_cvm), ("Banco Central", indicadores_bcb.coletar), ("SEC", indicadores_sec.coletar)):
+            # uma fonte fora do ar não pode impedir as outras
+            try:
+                for ticker, trimestres in fonte(alvo).items():
+                    vazias += not trimestres
+                    n += _gravar(ticker, trimestres)
+            except Exception as e:  # noqa: BLE001
+                log.exception(f"indicadores: {nome} falhou")
+                falhas.append(f"{nome}: {e}")
         job.linhas_gravadas, job.linhas_invalidas = n, vazias
+        if falhas:
+            raise RuntimeError("; ".join(falhas))
         return {"linhas_gravadas": n, "linhas_invalidas": vazias}

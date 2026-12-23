@@ -2920,10 +2920,10 @@ def fn_pesquisar_web(query: str, max_results: int = 5) -> dict:
 # ── CRITÉRIOS MEDIDOS DE TESE ─────────────────────────────────────
 
 def fn_consultar_indicadores_balanco(ticker: str) -> dict:
-    """Histórico trimestral (12 meses) calculado dos balanços oficiais da CVM."""
+    """Histórico calculado dos balanços oficiais (CVM, SEC ou Banco Central)."""
     from carteira_clean_web.backend.db.models import IndicadorCVM
     from carteira_clean_web.backend.db.session import get_session
-    from carteira_clean_web.backend.engine.teses_criterios import INDICADORES
+    from carteira_clean_web.backend.engine.teses_criterios import INDICADORES, SEM_BALANCO, fonte_do_balanco
 
     ticker = ticker.upper().strip()
     with get_session() as db:
@@ -2937,8 +2937,7 @@ def fn_consultar_indicadores_balanco(ticker: str) -> dict:
     return {
         "ticker": ticker, "trimestres": trimestres, "observacoes": sorted(notas),
         "indicadores_que_o_app_mede": {k: f"{n} ({u}), {o}" for k, (n, u, o) in INDICADORES.items()},
-        "fonte": "CVM (ITR/DFP), acumulado de 12 meses; dívida sem arrendamento, EBITDA contábil sem ajustes (uma baixa contábil derruba a margem por 4 trimestres)"
-        if trimestres else "sem balanço na CVM para este ativo (BDR, ETF ou ainda não coletado)",
+        "fonte": fonte_do_balanco(ticker) + ". Uma baixa contábil derruba a margem por 4 trimestres" if trimestres else SEM_BALANCO,
     }
 
 

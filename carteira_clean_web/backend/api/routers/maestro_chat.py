@@ -374,9 +374,9 @@ TOOLS: list[dict] = [
     {
         "name": "consultar_indicadores_balanco",
         "description": (
-            "Histórico trimestral de dívida líquida/EBITDA, margens e caixa/lucro calculado dos balanços "
-            "oficiais da CVM (12 meses). Use para fundamentar critérios de tese e avaliar tendência; é mais "
-            "confiável que o Yahoo para ações brasileiras. Não cobre BDR nem ETF."
+            "Histórico de dívida/EBITDA, margens e caixa/lucro (empresas e BDRs) ou ROE, Basileia e "
+            "inadimplência (bancos), calculado dos balanços oficiais: CVM, SEC e Banco Central. Use para fundamentar critérios de tese e avaliar tendência; é mais "
+            "confiável que o Yahoo. Não cobre ETF nem fundo."
         ),
         "input_schema": {
             "type": "object",
@@ -402,7 +402,7 @@ TOOLS: list[dict] = [
                             "descricao": {"type": "string", "description": "Em linguagem simples: 'Dívida acima de 2x o EBITDA'"},
                             "indicador": {
                                 "type": "string",
-                                "enum": ["DIV_LIQ_EBITDA", "MARGEM_EBITDA", "MARGEM_LIQUIDA", "CAIXA_SOBRE_LUCRO", "SELIC_META", "RESULTADO_POSICAO"],
+                                "enum": ["DIV_LIQ_EBITDA", "DIV_BRUTA_EBITDA", "ROE", "BASILEIA", "INADIMPLENCIA", "MARGEM_EBITDA", "MARGEM_LIQUIDA", "CAIXA_SOBRE_LUCRO", "SELIC_META", "RESULTADO_POSICAO"],
                                 "description": "Omita quando o app não mede: vira acompanhamento manual",
                             },
                             "regra": {
