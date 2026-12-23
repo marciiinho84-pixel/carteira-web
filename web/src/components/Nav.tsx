@@ -78,6 +78,15 @@ function IconAlertas() {
     </svg>
   );
 }
+function IconRadar() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5}>
+      <circle cx="8" cy="8" r="6" />
+      <circle cx="8" cy="8" r="2.5" />
+      <line x1="8" y1="8" x2="12.2" y2="3.8" />
+    </svg>
+  );
+}
 function IconPlacares() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5}>
@@ -159,6 +168,7 @@ const LINKS = [
   { href: "/meta", label: "Meta R$3M", Icon: IconMeta },
   { href: "/teses", label: "Teses", Icon: IconTeses },
   { href: "/alertas", label: "Alertas", Icon: IconAlertas },
+  { href: "/radar", label: "Radar", Icon: IconRadar },
   { href: "/placares", label: "Placares", Icon: IconPlacares },
   { href: "/risco", label: "Risco", Icon: IconRisco },
   { href: "/novo-evento", label: "Novo Evento", Icon: IconNovoEvento },

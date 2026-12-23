@@ -250,7 +250,7 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
         ativos_relacionados: list[str] = []
         if o.ativo:
             ativos_relacionados.append(o.ativo)
-        url = tese_id = None
+        url = tese_id = radar_id = None
         if o.fundamentos_json:
             try:
                 extra = json.loads(o.fundamentos_json)
@@ -262,10 +262,12 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
                 elif o.categoria in ("NOTICIA", "DOCUMENTO"):
                     url = extra.get("url")
                 tese_id = extra.get("responder_tese")
+                radar_id = extra.get("radar")
             except (json.JSONDecodeError, TypeError, AttributeError):
                 pass
         result.append({
             "tese_id":             tese_id,
+            "radar_id":            radar_id,
             "id":                  o.id,
             "categoria":           o.categoria,
             "ativo":               o.ativo,

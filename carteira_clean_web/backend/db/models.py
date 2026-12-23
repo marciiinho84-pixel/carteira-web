@@ -727,7 +727,7 @@ class ObservacaoFeed(Base):
             "avaliacao IS NULL OR avaliacao IN ('UTIL','MUDOU','RUIDO','TARDE')", name="ck_observacoes_feed_avaliacao"),
         CheckConstraint(
             "categoria IN ('ALERTA','TESE','IPS','TECNICO','FUNDAMENTALISTA','NOTICIA','MACRO',"
-            "'DOCUMENTO','RSI','ALVO')",
+            "'DOCUMENTO','RSI','ALVO','RADAR')",
             name="ck_observacoes_feed_categoria",
         ),
         Index("ix_observacoes_feed_visto", "visualizado_em"),
@@ -1059,6 +1059,36 @@ class TesePergunta(Base):
     __table_args__ = (
         CheckConstraint("estado IN ('ABERTA','RESPONDIDA','DISPENSADA')", name="ck_tese_perguntas_estado"),
         Index("ix_tese_perguntas_tese", "tese_id"),
+    )
+
+
+class RadarSugestao(Base):
+    """Ativo de fora da carteira que o radar examinou (engine/radar.py). Guarda
+    também o que a contestação derrubou e o que o usuário recusou: sem eles o
+    placar só mostraria os acertos."""
+    __tablename__ = "radar_sugestoes"
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    ticker        = Column(Text, nullable=False)
+    nome          = Column(Text, nullable=False)
+    setor         = Column(Text, nullable=True)
+    estado        = Column(Text, nullable=False)
+    sinais        = Column(Text, nullable=False)
+    resumo        = Column(Text, nullable=False, default="")
+    detalhe_json  = Column(Text, nullable=True)
+    motivo_recusa = Column(Text, nullable=True)
+    criado_em     = Column(DateTime, nullable=False, default=datetime.utcnow)
+    respondido_em = Column(DateTime, nullable=True)
+    preco_inicial  = Column(Float, nullable=False)
+    indice_inicial = Column(Float, nullable=False)
+    preco_atual    = Column(Float, nullable=True)
+    indice_atual   = Column(Float, nullable=True)
+    medido_em      = Column(DateTime, nullable=True)
+    encerrado      = Column(Integer, nullable=False, default=0)  # 1 = completou o prazo do placar
+
+    __table_args__ = (
+        CheckConstraint("estado IN ('SUGERIDA','ACEITA','RECUSADA','DERRUBADA')", name="ck_radar_sugestoes_estado"),
+        Index("ix_radar_sugestoes_ticker", "ticker"),
     )
 
 

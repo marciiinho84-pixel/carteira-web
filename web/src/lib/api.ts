@@ -105,7 +105,7 @@ export type CategoriaObservacao =
   | "MACRO"
   | "DOCUMENTO"
   | "RSI"
-  | "ALVO";
+  | "ALVO" | "RADAR";
 
 export type Observacao = {
   id: number;
@@ -115,6 +115,7 @@ export type Observacao = {
   conteudo: string;
   url?: string | null;
   tese_id?: number | null;
+  radar_id?: number | null;
   criado_em?: string;
 };
 

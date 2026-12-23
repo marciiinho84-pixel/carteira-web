@@ -33,6 +33,7 @@ ORIGENS = {
     "memoria": "Memória das conversas",
     "vigia": "Leitura de documentos e notícias (Vigia)",
     "critico": "Contestação das leituras (Crítico)",
+    "radar": "Radar de oportunidades",
 }
 
 # US$ por milhão de tokens: (entrada, saída, leitura do cache sobre a entrada).

@@ -137,7 +137,7 @@ class FalhaIA(Exception):
     pass
 
 
-def _perguntar(modelo: str, sistema: str, conteudo: str, origem: str) -> dict:
+def _perguntar(modelo: str, sistema: str, conteudo: str, origem: str, esquema: dict = _ESQUEMA) -> dict:
     import os
 
     import anthropic
@@ -147,7 +147,7 @@ def _perguntar(modelo: str, sistema: str, conteudo: str, origem: str) -> dict:
         r = cliente.messages.create(
             model=modelo, max_tokens=_MAX_SAIDA, system=sistema, timeout=240,
             messages=[{"role": "user", "content": conteudo}],
-            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": _ESQUEMA}},
+            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": esquema}},
         )
     except anthropic.APIError as e:
         raise FalhaIA(f"{modelo}: {type(e).__name__}") from e
@@ -158,7 +158,7 @@ def _perguntar(modelo: str, sistema: str, conteudo: str, origem: str) -> dict:
         d = json.loads("".join(b.text for b in r.content if b.type == "text"))
     except ValueError as e:
         raise FalhaIA(f"{modelo}: resposta fora do formato") from e
-    if not isinstance(d, dict) or d.get("efeito") not in EFEITOS:
+    if not isinstance(d, dict) or not set(esquema["required"]) <= set(d) or d.get("efeito", "NENHUM") not in EFEITOS:
         raise FalhaIA(f"{modelo}: resposta fora do formato")
     return d
 

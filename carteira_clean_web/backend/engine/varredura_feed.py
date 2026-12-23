@@ -443,6 +443,12 @@ def rodar_avaliacao_teses(db: Session) -> int:
     return n
 
 
+def rodar_radar(db: Session) -> dict:
+    from .radar import rodar
+
+    return rodar(db, _emitir)
+
+
 def rodar_vigia(db: Session, noticias: bool = False) -> int:
     from . import vigia
 

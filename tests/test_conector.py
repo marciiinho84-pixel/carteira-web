@@ -20,7 +20,7 @@ from carteira_clean_web.backend.mcp import conector as cn
 
 SITE = "https://app.test"
 ACOES = {"incluir_na_watchlist", "remover_da_watchlist", "criar_alerta", "registrar_tese", "atualizar_tese",
-         "responder_tese", "propor_criterios_da_tese", "anotar_no_diario"}
+         "responder_tese", "propor_criterios_da_tese", "anotar_no_diario", "responder_ao_radar"}
 
 
 @pytest.fixture

@@ -11,7 +11,7 @@ Uso:
         Roda 1 job manualmente e sai — usado no backfill inicial e em debug.
         Jobs: cotacoes, proventos, taxonomia, fundamentos_peers, eventos_ipe, noticias,
               documentos_rad, avisos_rsi, indicadores_cvm, criterios_teses,
-              documentos_sec, vigia, vigia_noticias
+              documentos_sec, vigia, vigia_noticias, radar
 
 Agenda (todos os horários em UTC):
     cotacoes           21:30 diário
@@ -27,6 +27,7 @@ Agenda (todos os horários em UTC):
     avisos_rsi         a cada 30 min, dias úteis, 13:20–21:50
     documentos_sec     a cada 30 min, nas mesmas horas (BDRs)
     vigia              5 min depois de cada documentos_rad
+    radar              domingo 14:00 (depois dos balanços)
     vigia_noticias     22:50, dias úteis (depois da coleta de notícias)
 """
 import argparse
@@ -215,6 +216,15 @@ def job_noticias():
         coletar_noticias(tickers)
 
 
+def job_radar():
+    """Oportunidades fora da carteira, até 3 por semana (usa IA)."""
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.varredura_feed import rodar_radar
+
+    with get_session() as db:
+        log.info(f"radar: {rodar_radar(db)}")
+
+
 def job_vigia():
     """Vigia e Crítico leem os documentos novos contra as teses ativas (usa IA)."""
     _rodar_vigia(noticias=False)
@@ -260,6 +270,7 @@ _JOBS = {
     "criterios_teses": job_criterios_teses,
     "documentos_sec": job_documentos_sec,
     "vigia": job_vigia,
+    "radar": job_radar,
     "vigia_noticias": job_vigia_noticias,
 }
 
@@ -280,6 +291,7 @@ def serve():
     sched.add_job(job_observacoes_feed, CronTrigger(hour=12, minute=30), id="observacoes_feed_diario", misfire_grace_time=1800)
     # A CVM republica os balanços aos domingos (~11h UTC); depende do mapa de eventos_ipe.
     sched.add_job(job_indicadores_cvm, CronTrigger(day_of_week="sun", hour=12), id="indicadores_cvm_semanal", misfire_grace_time=3600)
+    sched.add_job(job_radar, CronTrigger(day_of_week="sun", hour=14), id="radar_semanal", misfire_grace_time=3600)
     # Depois do fechamento e do recálculo: Selic e resultado da posição mudam todo dia.
     sched.add_job(job_criterios_teses, CronTrigger(day_of_week="mon-fri", hour=22), id="criterios_teses_diario", misfire_grace_time=3600)
     # 08:00–23:45 de Brasília, dias úteis (há empresa que entrega depois das 20h).

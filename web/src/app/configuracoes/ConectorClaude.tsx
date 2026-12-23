@@ -22,6 +22,7 @@ const NOMES: Record<string, string> = {
   responder_tese: "Respondeu à tese",
   propor_criterios_da_tese: "Propôs critérios",
   anotar_no_diario: "Anotou no diário",
+  responder_ao_radar: "Respondeu ao radar",
 };
 
 const CAMPOS_EM_REAIS = new Set(["preco_de_entrada", "stop", "preco"]);

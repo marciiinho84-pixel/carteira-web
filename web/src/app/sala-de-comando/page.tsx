@@ -172,6 +172,7 @@ function CoerenciaCircle({ score }: { score: number }) {
 
 const CATEGORIA_META: Record<CategoriaObservacao, { label: string; color: string; bg: string; border: string }> = {
   ALERTA:          { label: "🔔 Alerta",          color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
+  RADAR:           { label: "🔭 Radar",          color: "var(--accent-strong)", bg: "rgba(193,95,60,0.12)",   border: "rgba(193,95,60,0.3)" },
   TESE:            { label: "🔬 Tese",           color: "var(--negative)",      bg: "rgba(180,68,44,0.12)",   border: "rgba(180,68,44,0.3)" },
   IPS:             { label: "⚖️ Banda IPS",        color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
   TECNICO:         { label: "📈 Técnico",         color: "var(--accent-strong)", bg: "rgba(193,95,60,0.12)",   border: "rgba(193,95,60,0.3)" },
@@ -441,6 +442,11 @@ export default function SalaDeComando() {
                             >
                               {expanded ? "▲ menos" : "▼ ver mais"}
                             </button>
+                          )}
+                          {obs.radar_id && (
+                            <Link href="/radar" className="text-[11px] font-semibold hover:underline" style={{ color: "var(--accent-strong)" }}>
+                              Ver no radar →
+                            </Link>
                           )}
                           {obs.tese_id && (
                             <Link

@@ -138,6 +138,16 @@ def _montar(auth) -> FastMCP:
         """Alertas cadastrados no app e se já dispararam."""
         return p.fn_listar_alertas()
 
+    @consulta
+    def sugestoes_do_radar() -> list[dict]:
+        """Ativos de fora da carteira que o radar trouxe: sinal, defesa, ataque, resposta dele e resultado contra o Ibovespa."""
+        from ..db.models import RadarSugestao
+        from ..db.session import get_session
+        from ..engine import radar
+
+        with get_session() as db:
+            return [radar.para_tela(s) for s in db.query(RadarSugestao).order_by(RadarSugestao.id.desc()).limit(20)]
+
     # ── Ações ───────────────────────────────────────────────────────────────
 
     @acao()
@@ -199,6 +209,20 @@ def _montar(auth) -> FastMCP:
     ) -> dict:
         """Grava PROPOSTAS de critério. Só valem depois que ele aprovar na tela da tese."""
         return p.fn_propor_criterios_tese(tese_id, criterios)
+
+    @acao()
+    def responder_ao_radar(
+        sugestao_id: int, aceita: Annotated[bool, Field(description="True inclui o ativo na watchlist")],
+        motivo: Annotated[str, Field(description="Por que recusou, só se ele disse")] = "",
+    ) -> dict:
+        """Aceita ou recusa uma sugestão do radar, quando ele mandar."""
+        from ..db.models import RadarSugestao
+        from ..db.session import get_session
+        from ..engine import radar
+
+        with get_session() as db:
+            s = db.get(RadarSugestao, sugestao_id)
+            return radar.responder(db, s, aceita, motivo) if s else {"erro": "Sugestão não encontrada."}
 
     @acao()
     def anotar_no_diario(

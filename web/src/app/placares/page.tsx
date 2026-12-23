@@ -22,7 +22,12 @@ interface Ciclo {
   ticker: string; bloco: string; indice: string; inicio: string; fim: string | null; aberta: boolean; dias: number;
   resultado: number; resultado_pct: number; indice_pct: number | null; diferenca: number | null;
 }
+interface PlacarRadar {
+  semanas: number;
+  grupos: { grupo: string; total: number; completas: number; venceram: number; diferenca_media_pct: number | null }[];
+}
 interface Placares {
+  radar: PlacarRadar;
   avisos: { dias: number; avaliados: number; amostra_minima: number; tipos: TipoAviso[] };
   decisoes: { amostra_minima: number; geral: Resumo; abertas: Resumo; encerradas: Resumo; blocos: ({ bloco: string } & Resumo)[]; itens: Ciclo[] } | null;
 }
@@ -153,6 +158,33 @@ export default function PaginaPlacares() {
                   </button>
                 </div>
               </>
+            )}
+          </section>
+        )}
+
+        {dados && (
+          <section className="rounded-xl border px-5 py-5 space-y-3" style={cartao}>
+            <div>
+              <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>O radar</h2>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                Cada sugestão contra o Ibovespa, {dados.radar.semanas} semanas depois. As recusadas e as derrubadas também contam.
+              </p>
+            </div>
+            {dados.radar.grupos.every((x) => x.total === 0) ? (
+              <p className="text-sm" style={{ color: "var(--text-muted)" }}>O radar ainda não trouxe sugestões.</p>
+            ) : (
+              <ul>
+                {dados.radar.grupos.map((x) => (
+                  <li key={x.grupo} className="border-t py-2 flex flex-wrap justify-between gap-x-4 text-sm" style={{ borderColor: "var(--border-soft)" }}>
+                    <span>{x.grupo} <span className="text-xs" style={{ color: "var(--text-muted)" }}>({x.total})</span></span>
+                    <span className="text-xs" style={mono}>
+                      {x.completas === 0 ? <span style={{ color: "var(--text-muted)" }}>nenhuma completou o prazo</span> : (
+                        <>{x.venceram} de {x.completas} venceram · <strong style={{ color: cor(x.diferenca_media_pct) }}>{pct(x.diferenca_media_pct)}</strong> em média</>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
         )}
