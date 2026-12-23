@@ -719,8 +719,12 @@ class ObservacaoFeed(Base):
     fundamentos_json = Column(Text, nullable=True)
     criado_em        = Column(DateTime, nullable=False, default=datetime.utcnow)
     visualizado_em   = Column(DateTime, nullable=True)
+    avaliacao        = Column(Text, nullable=True)  # o que o usuário achou (engine/placares.py)
+    avaliado_em      = Column(DateTime, nullable=True)
 
     __table_args__ = (
+        CheckConstraint(
+            "avaliacao IS NULL OR avaliacao IN ('UTIL','MUDOU','RUIDO','TARDE')", name="ck_observacoes_feed_avaliacao"),
         CheckConstraint(
             "categoria IN ('ALERTA','TESE','IPS','TECNICO','FUNDAMENTALISTA','NOTICIA','MACRO',"
             "'DOCUMENTO','RSI','ALVO')",

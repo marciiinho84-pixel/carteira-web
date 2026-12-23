@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -285,6 +287,22 @@ def marcar_observacao_visualizada(obs_id: int, db: Session = Depends(get_db)):
     obs.visualizado_em = datetime.utcnow()
     db.commit()
     return {"ok": True, "id": obs_id}
+
+
+class Avaliacao(BaseModel):
+    avaliacao: Literal["UTIL", "MUDOU", "RUIDO", "TARDE"]
+
+
+@router.post("/sala-de-comando/observacoes/{obs_id}/avaliar")
+def avaliar_observacao(obs_id: int, body: Avaliacao, db: Session = Depends(get_db)):
+    """Um toque: guarda o que o usuário achou e tira o aviso da lista."""
+    obs = db.get(ObservacaoFeed, obs_id)
+    if not obs:
+        raise HTTPException(status_code=404, detail="Observação não encontrada.")
+    obs.avaliacao, obs.avaliado_em = body.avaliacao, datetime.utcnow()
+    obs.visualizado_em = obs.visualizado_em or obs.avaliado_em
+    db.commit()
+    return {"ok": True, "id": obs_id, "avaliacao": obs.avaliacao}
 
 
 # ─── Meta R$3M ───────────────────────────────────────────────────────────────

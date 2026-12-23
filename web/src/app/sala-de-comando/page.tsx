@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
-import {
+import { apiFetch,
   salaDeComando,
   marcarObservacaoVisualizada,
   clearToken,
@@ -183,6 +183,9 @@ const CATEGORIA_META: Record<CategoriaObservacao, { label: string; color: string
   ALVO:            { label: "🎯 Preço-alvo",      color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
 };
 
+// um toque, e o aviso sai da lista (vai para o placar)
+const AVALIACOES = [["UTIL", "Útil"], ["MUDOU", "Mudou minha decisão"], ["RUIDO", "Ruído"], ["TARDE", "Tarde demais"]] as const;
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function SalaDeComando() {
@@ -227,6 +230,15 @@ export default function SalaDeComando() {
   function logout() {
     clearToken();
     signOut({ callbackUrl: "/login" });
+  }
+
+  async function avaliar(id: number, avaliacao: string) {
+    setData((prev) => (prev ? { ...prev, observacoes: prev.observacoes.filter((o) => o.id !== id) } : prev));
+    try {
+      await apiFetch(`/sala-de-comando/observacoes/${id}/avaliar`, { method: "POST", body: JSON.stringify({ avaliacao }) });
+    } catch {
+      load(); // não gravou: o aviso volta para a lista
+    }
   }
 
   async function dispensar(id: number) {
@@ -458,6 +470,18 @@ export default function SalaDeComando() {
                         >
                           dispensar ✕
                         </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="O que achou deste aviso">
+                        {AVALIACOES.map(([valor, nome]) => (
+                          <button
+                            key={valor}
+                            onClick={() => avaliar(obs.id, valor)}
+                            className="rounded-full border px-2.5 py-1 text-[11px]"
+                            style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
+                          >
+                            {nome}
+                          </button>
+                        ))}
                       </div>
                     </div>
                   );

@@ -78,6 +78,16 @@ function IconAlertas() {
     </svg>
   );
 }
+function IconPlacares() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5}>
+      <path d="M5 2.5h6v4a3 3 0 0 1-6 0Z" />
+      <path d="M5 3.5H2.5a2.5 2.5 0 0 0 2.700 2.800M11 3.5h2.5a2.5 2.5 0 0 1-2.700 2.800" />
+      <line x1="8" y1="9.5" x2="8" y2="12.5" />
+      <line x1="5.5" y1="13.5" x2="10.5" y2="13.5" />
+    </svg>
+  );
+}
 function IconRisco() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5}>
@@ -149,6 +159,7 @@ const LINKS = [
   { href: "/meta", label: "Meta R$3M", Icon: IconMeta },
   { href: "/teses", label: "Teses", Icon: IconTeses },
   { href: "/alertas", label: "Alertas", Icon: IconAlertas },
+  { href: "/placares", label: "Placares", Icon: IconPlacares },
   { href: "/risco", label: "Risco", Icon: IconRisco },
   { href: "/novo-evento", label: "Novo Evento", Icon: IconNovoEvento },
   { href: "/maestro", label: "Maestro", Icon: IconMaestro },

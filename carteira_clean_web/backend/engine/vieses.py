@@ -29,8 +29,10 @@ def calcular_disposition_effect(
     cotacoes_historico: dict[str, dict[str, float]],
 ) -> dict:
     """
-    Efeito disposição: holding period de vendas com lucro vs. com prejuízo.
-    Usa preço médio de compra calculado por FIFO vs. preço de venda registrado.
+    Efeito disposição, pela medida de Odean: que parte das posições com lucro
+    foi vendida, contra que parte das posições com prejuízo. Olhar só as vendas
+    escondia o caso mais comum, a perda que nunca é realizada.
+    Preço de compra por FIFO; o que sobra na fila é avaliado pela última cotação.
     """
     compras: dict[str, list[tuple[date, float, float]]] = defaultdict(list)  # (data, qtd, preco)
     resultados_ganho: list[float] = []
@@ -73,6 +75,18 @@ def calcular_disposition_effect(
                 else:
                     resultados_perda.append(holding_medio)
 
+    # o que ainda está na carteira
+    abertas_ganho = abertas_perda = 0
+    for ativo, fila in compras.items():
+        serie = cotacoes_historico.get(ativo)
+        qtd = sum(q for _, q, _ in fila)
+        if not serie or qtd <= 1e-6:
+            continue
+        custo = sum(q * p for _, q, p in fila) / qtd
+        abertas_ganho += serie[max(serie)] > custo
+        abertas_perda += serie[max(serie)] < custo
+    n_ganho, n_perda = len(resultados_ganho) + abertas_ganho, len(resultados_perda) + abertas_perda
+
     if not resultados_ganho and not resultados_perda:
         return _vies(
             "Efeito Disposição",
@@ -85,23 +99,22 @@ def calcular_disposition_effect(
     med_ganho = mean(resultados_ganho) if resultados_ganho else None
     med_perda = mean(resultados_perda) if resultados_perda else None
 
-    if med_ganho and med_perda:
-        ratio = med_perda / med_ganho
-        detectado = ratio > 2.0
-        sev = "CRITICO" if ratio > 3.0 else "ATENCAO" if detectado else "INFO"
-        fato = (f"Vendas com lucro: holding médio {int(med_ganho)} dias "
-                f"({len(resultados_ganho)} ops). "
-                f"Vendas com prejuízo: holding médio {int(med_perda)} dias "
-                f"({len(resultados_perda)} ops). "
-                f"Ratio perda/ganho: {ratio:.1f}x.")
-    elif med_ganho:
-        detectado = False
-        sev = "INFO"
-        fato = f"Apenas vendas com lucro ({len(resultados_ganho)} ops), holding médio {int(med_ganho)} dias. Sem vendas com prejuízo no período."
-    else:
-        detectado = False
-        sev = "INFO"
-        fato = f"Apenas vendas com prejuízo ({len(resultados_perda)} ops), holding médio {int(med_perda)} dias. Sem vendas com lucro no período."
+    parte_ganho = len(resultados_ganho) / n_ganho if n_ganho else 0.0
+    parte_perda = len(resultados_perda) / n_perda if n_perda else None
+    fato = f"Vendeu {len(resultados_ganho)} de {n_ganho} posições com lucro"
+    fato += f" e {len(resultados_perda)} de {n_perda} com prejuízo." if n_perda else "; nenhuma posição com prejuízo."
+    if med_ganho:
+        fato += f" Vendas com lucro: {int(med_ganho)} dias em média."
+    if med_perda:
+        fato += f" Vendas com prejuízo: {int(med_perda)} dias em média."
+    if abertas_perda:
+        fato += f" {abertas_perda} com prejuízo continuam na carteira."
+    detectado, sev = False, "INFO"
+    if min(n_ganho, n_perda) < 5:
+        fato += " Amostra pequena para concluir."
+    elif parte_ganho > 1.5 * parte_perda:
+        detectado = True
+        sev = "CRITICO" if parte_ganho > 3 * parte_perda else "ATENCAO"
 
     return _vies(
         "Efeito Disposição",
