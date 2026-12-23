@@ -54,6 +54,17 @@ export default function Teses() {
   const [error, setError] = useState<string | null>(null);
   const [filtroBloco, setFiltroBloco] = useState("Todos");
   const [showForm, setShowForm] = useState(false);
+  const [nova, setNova] = useState({ ticker: "", bloco: "" });
+
+  // vindo do registro de uma compra: abre o formulário já com o ativo
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ticker = q.get("nova");
+    if (!ticker) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a URL só existe no navegador
+    setNova({ ticker, bloco: q.get("bloco") ?? "" });
+    setShowForm(true);
+  }, []);
 
   async function load() {
     if (firstLoad.current) setLoading(true);
@@ -114,6 +125,9 @@ export default function Teses() {
             style={{ borderColor: "var(--border)", background: "var(--bg-card)", boxShadow: cardShadow }}
           >
             <FormularioTese
+              key={nova.ticker}
+              tickerInicial={nova.ticker}
+              blocoInicial={nova.bloco}
               onSuccess={() => {
                 setShowForm(false);
                 load();

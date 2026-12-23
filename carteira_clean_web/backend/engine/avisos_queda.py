@@ -19,6 +19,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..db.models import Tese, VarreduraEstado
+from .teses_chamadas import abrir as abrir_chamada, tese_ativa
 
 QUEDA_DIA = 10.0
 QUEDA_SWING, QUEDA_DEMAIS = 20.0, 50.0
@@ -78,10 +79,14 @@ def varrer_quedas(db: Session, posicoes: dict, dados: dict[str, dict], emitir, a
             if _mudou(db, chave, "ABAIXO") == "ACIMA":
                 regra = "da sua regra de swing" if t in swing else "da sua regra de longo prazo"
                 tese = "hora de rever a tese" if t in com_tese else "sem tese registrada: hora de rever a posição"
+                tese_obj = tese_ativa(db, t)
+                if tese_obj:
+                    abrir_chamada(db, tese_obj, "QUEDA", f"Queda de {_pct(resultado)} desde a compra (limite de {limite:.0f}%)")
                 emitir(
                     db, "ALERTA", f"{t}: {_pct(resultado)} desde a compra, passou do limite de {limite:.0f}% {regra} · "
                     f"Preço {_preco(preco)}, custo médio {_preco(pos.custo_medio)} · {tese} {quando}",
-                    ativo=t, fundamentos={"tipo": "queda_compra", "limite": limite, "resultado_pct": resultado, "preco": preco},
+                    ativo=t, fundamentos={"tipo": "queda_compra", "limite": limite, "resultado_pct": resultado, "preco": preco,
+                                          "responder_tese": tese_obj.id if tese_obj else None},
                 )
                 n += 1
         elif resultado > -(limite - _FOLGA_REARME) or _primeira_leitura(db, chave):

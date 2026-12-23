@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from carteira_clean_web.backend.api.deps import get_db
-from carteira_clean_web.backend.db.models import IndicadorCVM, Tese, TeseCriterio
+from carteira_clean_web.backend.db.models import IndicadorCVM, Tese, TeseChamada, TeseCriterio
+from carteira_clean_web.backend.engine import teses_chamadas as ch
 from carteira_clean_web.backend.engine import teses_criterios as tc
 from carteira_clean_web.backend.engine.avisos_rsi import regra_swing
 
@@ -22,7 +23,7 @@ _BLOCOS = ("SWING_TRADE", "GROWTH", "DEFENSIVOS", "RENDA_FIXA", "FORA_IPS")
 class TeseCreate(BaseModel):
     ticker: str
     bloco_ips: Optional[str] = None
-    racional: str
+    racional: str = ""  # registro livre: só ativo e estratégia bastam
     cenario_esperado: Optional[str] = None
     criterio_invalidacao: Optional[str] = None
     nivel_invalidacao: str = "VERDE"
@@ -111,6 +112,38 @@ def excluir_tese(tese_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Tese não encontrada")
     db.delete(t)
     db.commit()
+
+
+# ─── Chamadas e respostas ───────────────────────────────────────────────────
+
+class RespostaCreate(BaseModel):
+    resposta: str
+    comentario: str = ""
+    adiar_ate: Optional[date] = None
+
+
+@router.get("/teses/{tese_id}/chamadas")
+def listar_chamadas(tese_id: int, db: Session = Depends(get_db)):
+    if not db.get(Tese, tese_id):
+        raise HTTPException(404, "Tese não encontrada")
+    itens = db.query(TeseChamada).filter_by(tese_id=tese_id).order_by(TeseChamada.aberta_em.desc(), TeseChamada.id.desc())
+    return [c.to_dict() for c in itens]
+
+
+@router.post("/teses/{tese_id}/responder")
+def responder_chamada(tese_id: int, body: RespostaCreate, db: Session = Depends(get_db)):
+    t = db.get(Tese, tese_id)
+    if not t:
+        raise HTTPException(404, "Tese não encontrada")
+    if t.status != "ATIVA":
+        raise HTTPException(409, "Esta tese já foi encerrada.")
+    comentario = body.comentario.strip()
+    erro = ch.validar(body.resposta, comentario, body.adiar_ate, date.today())
+    if erro:
+        raise HTTPException(422, erro)
+    ch.responder(db, t, body.resposta, comentario, body.adiar_ate)
+    db.commit()
+    return {"tese": t.to_dict(), "chamadas": listar_chamadas(tese_id, db)}
 
 
 # ─── Critérios medidos ──────────────────────────────────────────────────────

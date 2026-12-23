@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
+import Link from "next/link";
 import { apiFetch, clearToken } from "@/lib/api";
 
 const TIPOS = [
@@ -58,6 +59,7 @@ export default function NovoEvento() {
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [toastErr, setToastErr] = useState<string | null>(null);
+  const [semTese, setSemTese] = useState<{ ticker: string; bloco: string } | null>(null);
 
   // ── Autocomplete tickers ──────────────────────────────────────────
   const [ativos, setAtivos] = useState<AtivoInfo[]>([]);
@@ -204,6 +206,14 @@ export default function NovoEvento() {
       }
 
       flash("Evento registrado com sucesso!");
+      // a tese nasce na compra: convida quando o ativo ainda não tem uma
+      setSemTese(null);
+      if (tipo === "COMPRA") {
+        const compra = { ticker: payload.ativo, bloco: blocoIps };
+        apiFetch<unknown[]>(`/teses?status_f=ATIVA&ticker=${encodeURIComponent(compra.ticker)}`)
+          .then((t) => { if (t.length === 0) setSemTese(compra); })
+          .catch(() => {});
+      }
       setAtivo(""); setQtd(""); setPreco(""); setValor(""); setObs(""); setBlocoIps(""); setDebitarCaixa(false);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Erro ao registrar";
@@ -452,6 +462,24 @@ export default function NovoEvento() {
             >
               {toast}
               <button onClick={() => setToast(null)} className="ml-4 text-xs">✕</button>
+            </div>
+          )}
+          {semTese && (
+            <div
+              className="rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between gap-3 flex-wrap"
+              style={{ borderColor: "var(--border)", background: "var(--bg-card)", color: "var(--text-body)" }}
+            >
+              <span>{semTese.ticker} ainda não tem tese. Quer registrar por que comprou?</span>
+              <span className="flex items-center gap-3">
+                <Link
+                  href={`/teses?nova=${encodeURIComponent(semTese.ticker)}&bloco=${semTese.bloco}`}
+                  className="rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  style={{ whiteSpace: "nowrap", background: "var(--purple-accent)", color: "var(--bg-card)" }}
+                >
+                  Registrar tese
+                </Link>
+                <button onClick={() => setSemTese(null)} className="text-xs" style={{ color: "var(--text-faint)" }}>Agora não</button>
+              </span>
             </div>
           )}
           {toastErr && (

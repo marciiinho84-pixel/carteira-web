@@ -8,6 +8,7 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
 import CriteriosTese from "./CriteriosTese";
+import RespostaTese from "./RespostaTese";
 
 interface Tese {
   id: number;
@@ -20,6 +21,7 @@ interface Tese {
   status: string;
   dias_desde_criacao?: number;
   data_criacao?: string;
+  observacao_encerramento?: string | null;
 }
 
 const NIVEL_COR: Record<string, string> = {
@@ -189,6 +191,12 @@ export default function DetalheTese() {
                   <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{tese.cenario_esperado}</p>
                 </div>
               )}
+              {tese.observacao_encerramento && (
+                <div>
+                  <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-faint)" }}>O que aprendi</h2>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{tese.observacao_encerramento}</p>
+                </div>
+              )}
               {tese.criterio_invalidacao && (
                 <div>
                   <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--warning)" }}>⚠ Critério de Invalidação (texto original)</h2>
@@ -197,6 +205,14 @@ export default function DetalheTese() {
               )}
             </section>
 
+            <RespostaTese
+              teseId={tese.id}
+              ativa={tese.status === "ATIVA"}
+              onEncerrada={(licao) => setTese({ ...tese, status: "ENCERRADA", observacao_encerramento: licao })}
+            />
+
+            {tese.status === "ATIVA" && (
+            <>
             <CriteriosTese key={tese.id} teseId={tese.id} ticker={tese.ticker} />
 
             {/* Edição inline */}
@@ -256,6 +272,8 @@ export default function DetalheTese() {
                 </div>
               </div>
             </section>
+            </>
+            )}
 
             {/* Ações */}
             <div className="flex flex-wrap gap-3">

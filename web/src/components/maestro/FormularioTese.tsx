@@ -5,47 +5,44 @@ import { apiFetch } from "@/lib/api";
 
 interface FormularioTeseProps {
   tickerInicial?: string;
+  blocoInicial?: string;
   onSuccess?: () => void;
 }
 
-interface TesePayload {
-  ticker: string;
-  tese: string;
-  invalidacao: string;
-  convicao: number;
-  horizonte?: string;
-}
+const ESTRATEGIAS = [
+  { valor: "SWING_TRADE", nome: "Swing trade" },
+  { valor: "GROWTH", nome: "Longo prazo: crescimento" },
+  { valor: "DEFENSIVOS", nome: "Longo prazo: defensivo" },
+  { valor: "FORA_IPS", nome: "Outra" },
+];
 
-export default function FormularioTese({ tickerInicial = "", onSuccess }: FormularioTeseProps) {
+export default function FormularioTese({ tickerInicial = "", blocoInicial = "", onSuccess }: FormularioTeseProps) {
   const [ticker, setTicker] = useState(tickerInicial);
   const [tese, setTese] = useState("");
   const [invalidacao, setInvalidacao] = useState("");
-  const [convicao, setConvicao] = useState(3);
-  const [horizonte, setHorizonte] = useState("médio prazo");
+  const [bloco, setBloco] = useState(ESTRATEGIAS.some((e) => e.valor === blocoInicial) ? blocoInicial : "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ticker.trim() || !tese.trim()) return;
+    if (!ticker.trim() || !bloco) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      const payload: TesePayload = {
+      const payload = {
         ticker: ticker.toUpperCase().trim(),
-        tese: tese.trim(),
-        invalidacao: invalidacao.trim(),
-        convicao,
-        horizonte,
+        bloco_ips: bloco,
+        racional: tese.trim(),
+        criterio_invalidacao: invalidacao.trim() || null,
       };
       await apiFetch("/teses", { method: "POST", body: JSON.stringify(payload) });
       setSuccess(true);
       setTese("");
       setInvalidacao("");
-      setConvicao(3);
       onSuccess?.();
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
@@ -79,35 +76,39 @@ export default function FormularioTese({ tickerInicial = "", onSuccess }: Formul
           />
         </div>
         <div>
-          <label className="block text-xs mb-1" style={{ color: "var(--text-faint)" }}>Horizonte</label>
+          <label htmlFor="tese-estrategia" className="block text-xs mb-1" style={{ color: "var(--text-faint)" }}>Estratégia *</label>
           <select
-            value={horizonte}
-            onChange={(e) => setHorizonte(e.target.value)}
+            id="tese-estrategia"
+            value={bloco}
+            onChange={(e) => setBloco(e.target.value)}
             className="w-full rounded px-3 py-1.5 text-xs border focus:outline-none"
             style={{ background: "var(--bg-card)", borderColor: "var(--border)", color: "var(--text-body)" }}
+            required
           >
-            <option value="curto prazo">Curto prazo</option>
-            <option value="médio prazo">Médio prazo</option>
-            <option value="longo prazo">Longo prazo</option>
+            <option value="">Escolha…</option>
+            {ESTRATEGIAS.map((e) => <option key={e.valor} value={e.valor}>{e.nome}</option>)}
           </select>
         </div>
       </div>
+      <p className="text-[11px]" style={{ color: "var(--text-faint)" }}>
+        A estratégia define quando o app chama você: queda de 20% e RSI 70 no swing, queda de 50% no longo prazo.
+      </p>
 
       <div>
-        <label className="block text-xs mb-1" style={{ color: "var(--text-faint)" }}>Tese *</label>
+        <label htmlFor="tese-texto" className="block text-xs mb-1" style={{ color: "var(--text-faint)" }}>Por que você comprou (opcional)</label>
         <textarea
+          id="tese-texto"
           value={tese}
           onChange={(e) => setTese(e.target.value)}
-          placeholder="Por que você acredita neste ativo?"
+          placeholder="Escreva do seu jeito. O Maestro pode propor os critérios depois."
           rows={3}
           className="w-full rounded px-3 py-1.5 text-xs border focus:outline-none resize-none"
           style={{ background: "var(--bg-card)", borderColor: "var(--border)", color: "var(--text-body)" }}
-          required
         />
       </div>
 
       <div>
-        <label className="block text-xs mb-1" style={{ color: "var(--text-faint)" }}>Critério de invalidação</label>
+        <label className="block text-xs mb-1" style={{ color: "var(--text-faint)" }}>O que faria você sair (opcional)</label>
         <textarea
           value={invalidacao}
           onChange={(e) => setInvalidacao(e.target.value)}
@@ -116,29 +117,6 @@ export default function FormularioTese({ tickerInicial = "", onSuccess }: Formul
           className="w-full rounded px-3 py-1.5 text-xs border focus:outline-none resize-none"
           style={{ background: "var(--bg-card)", borderColor: "var(--border)", color: "var(--text-body)" }}
         />
-      </div>
-
-      <div>
-        <label className="block text-xs mb-2" style={{ color: "var(--text-faint)" }}>
-          Convicção: <span className="font-medium" style={{ color: "var(--positive)" }}>{convicao}/5</span>
-        </label>
-        <div className="flex gap-1.5">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setConvicao(n)}
-              className="w-8 h-8 rounded-full border text-xs font-medium transition-all"
-              style={{
-                borderColor: n <= convicao ? "var(--positive)" : "var(--border)",
-                backgroundColor: n <= convicao ? "rgba(74,124,89,0.14)" : "transparent",
-                color: n <= convicao ? "var(--positive)" : "var(--text-faint)",
-              }}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
       </div>
 
       {error && (
@@ -152,7 +130,7 @@ export default function FormularioTese({ tickerInicial = "", onSuccess }: Formul
 
       <button
         type="submit"
-        disabled={loading || !ticker.trim() || !tese.trim()}
+        disabled={loading || !ticker.trim() || !bloco}
         className="w-full py-2 rounded text-xs font-semibold transition-all disabled:opacity-50"
         style={{
           background: "var(--accent)",

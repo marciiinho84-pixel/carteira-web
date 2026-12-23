@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from carteira_clean_web.backend.api import cache as engine_cache
 from carteira_clean_web.backend.api.deps import get_db
-from carteira_clean_web.backend.db.models import Tese, MetricaComportamento, ObservacaoFeed
+from carteira_clean_web.backend.db.models import MetricaComportamento, ObservacaoFeed, Tese, TeseChamada
 
 router = APIRouter(tags=["Sala de Comando"])
 
@@ -100,6 +100,7 @@ def _build_teses(db: Session) -> list[dict]:
         .all()
     )
     today = date.today()
+    esperando = {i for (i,) in db.query(TeseChamada.tese_id).filter(TeseChamada.estado == "ABERTA")}
     result = []
     for t in teses:
         dias = (today - t.data_criacao).days if t.data_criacao else None
@@ -108,6 +109,7 @@ def _build_teses(db: Session) -> list[dict]:
             "id":                    t.id,
             "ticker":                t.ticker,
             "bloco_ips":             t.bloco_ips,
+            "espera_resposta":       t.id in esperando,
             "racional":              racional_curto,
             "criterio_invalidacao":  t.criterio_invalidacao,
             "nivel_invalidacao":     t.nivel_invalidacao,
@@ -246,7 +248,7 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
         ativos_relacionados: list[str] = []
         if o.ativo:
             ativos_relacionados.append(o.ativo)
-        url = None
+        url = tese_id = None
         if o.fundamentos_json:
             try:
                 extra = json.loads(o.fundamentos_json)
@@ -257,9 +259,11 @@ def _build_observacoes(db: Session, limit: int = 30) -> list[dict]:
                             ativos_relacionados.append(tkr)
                 elif o.categoria in ("NOTICIA", "DOCUMENTO"):
                     url = extra.get("url")
+                tese_id = extra.get("responder_tese")
             except (json.JSONDecodeError, TypeError, AttributeError):
                 pass
         result.append({
+            "tese_id":             tese_id,
             "id":                  o.id,
             "categoria":           o.categoria,
             "ativo":               o.ativo,

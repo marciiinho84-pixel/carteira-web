@@ -428,6 +428,15 @@ export default function SalaDeComando() {
                               {expanded ? "▲ menos" : "▼ ver mais"}
                             </button>
                           )}
+                          {obs.tese_id && (
+                            <Link
+                              href={`/teses/${obs.tese_id}`}
+                              className="text-[11px] font-semibold hover:underline"
+                              style={{ color: "var(--accent-strong)" }}
+                            >
+                              Responder →
+                            </Link>
+                          )}
                           {obs.url && (
                             <a
                               href={obs.url}
@@ -464,7 +473,7 @@ export default function SalaDeComando() {
             <div className="px-4 pb-4 space-y-2">
               {!data?.teses?.length ? (
                 <p className="text-xs italic" style={{ color: "var(--text-faint)" }}>
-                  Nenhuma tese ativa. Cadastre no Streamlit → Teses.
+                  Nenhuma tese ativa. Cadastre em Teses → Nova Tese.
                 </p>
               ) : (
                 data.teses.map((t) => (
@@ -496,6 +505,11 @@ export default function SalaDeComando() {
                         <span className="text-[9px]" style={{ color: "var(--text-faint)" }}>{t.dias_desde_criacao}d</span>
                       )}
                     </div>
+                    {t.espera_resposta && (
+                      <Link href={`/teses/${t.id}`} className="block text-[11px] font-semibold hover:underline" style={{ color: "var(--accent-strong)" }}>
+                        Espera sua resposta →
+                      </Link>
+                    )}
                     {t.racional && (
                       <p className="text-[10px] line-clamp-2" style={{ color: "var(--text-muted)" }}>{t.racional}</p>
                     )}

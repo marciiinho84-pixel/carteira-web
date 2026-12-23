@@ -68,6 +68,7 @@ export type Tese = {
   nivel_invalidacao: "VERDE" | "AMARELO" | "VERMELHO";
   status: string;
   dias_desde_criacao?: number;
+  espera_resposta?: boolean;
 };
 
 export type Vies = {
@@ -111,6 +112,7 @@ export type Observacao = {
   ativos_relacionados: string[];
   conteudo: string;
   url?: string | null;
+  tese_id?: number | null;
   criado_em?: string;
 };
 

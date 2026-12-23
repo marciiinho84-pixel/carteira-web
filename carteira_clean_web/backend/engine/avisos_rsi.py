@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from .avisos_queda import varrer_quedas
 from .ingestao_utils import get_logger
 from .tecnico import _macd, _rsi
+from .teses_chamadas import abrir as abrir_chamada, tese_ativa
 from ..db.models import Fundamento, IndicadorCVM, Tese, VarreduraEstado, WatchlistItem
 
 log = get_logger("avisos_rsi")
@@ -231,6 +232,10 @@ def varrer_rsi(db: Session, posicoes: dict, emitir, agora: datetime | None = Non
             zona = "zona de entrada" if novo == "ENTRADA" else "zona de saída"
             limite = "30 ou menos" if novo == "ENTRADA" else "70 ou mais"
             onde = "carteira" if pos is not None else "watchlist" if t in watch else "tese"
+            tese = tese_ativa(db, t) if novo == "SAIDA" else None
+            if tese is not None and tese.bloco_ips == "SWING_TRADE":
+                abrir_chamada(db, tese, "RSI", f"RSI em {_num(rsi, 1)}: ponto de avaliar a saída do swing")
+                extra["responder_tese"] = tese.id
             emitir(
                 db, "RSI", f"{t}: RSI em {_num(rsi, 1)} ({limite}, {zona} da sua regra) · {onde} · {texto} {quando}",
                 ativo=t, fundamentos={"rsi": rsi, "zona": novo, "origem": onde, **extra},

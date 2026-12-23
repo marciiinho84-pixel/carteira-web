@@ -980,6 +980,39 @@ class Noticia(Base):
         }
 
 
+class TeseChamada(Base):
+    """Chamada do app sobre uma tese e a resposta do usuário
+    (engine/teses_chamadas.py)."""
+    __tablename__ = "tese_chamadas"
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    tese_id       = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
+    origem        = Column(Text, nullable=False)  # CRITERIO, QUEDA, RSI, POSICAO, USUARIO
+    motivo        = Column(Text, nullable=False)
+    estado        = Column(Text, nullable=False, default="ABERTA")
+    resposta      = Column(Text, nullable=True)
+    comentario    = Column(Text, nullable=True)
+    adiada_ate    = Column(Date, nullable=True)
+    aberta_em     = Column(DateTime, nullable=False, default=datetime.utcnow)
+    respondida_em = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("estado IN ('ABERTA','ADIADA','RESPONDIDA')", name="ck_tese_chamadas_estado"),
+        CheckConstraint(
+            "resposta IS NULL OR resposta IN ('MANTER','AJUSTAR','ENCERRAR','ADIAR')", name="ck_tese_chamadas_resposta"),
+        Index("ix_tese_chamadas_tese", "tese_id"),
+    )
+
+    def to_dict(self):
+        return {
+            "id": self.id, "origem": self.origem, "motivo": self.motivo, "estado": self.estado,
+            "resposta": self.resposta, "comentario": self.comentario,
+            "adiada_ate": str(self.adiada_ate) if self.adiada_ate else None,
+            "aberta_em": self.aberta_em.isoformat() + "Z",
+            "respondida_em": self.respondida_em.isoformat() + "Z" if self.respondida_em else None,
+        }
+
+
 class UsoIA(Base):
     """Uma linha por chamada à API de IA, com o custo já calculado
     (engine/gasto_ia.py). Base da tela de gasto e do teto mensal."""

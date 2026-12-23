@@ -21,6 +21,7 @@ from datetime import date, datetime
 from sqlalchemy.orm import Session
 
 from .ingestao_utils import get_logger, registrar_job_run
+from .teses_chamadas import abrir as abrir_chamada
 from ..db.models import EmpresaCVM, IndicadorCVM, MacroIndicador, Tese, TeseCriterio
 from ..db.session import get_session
 
@@ -188,9 +189,11 @@ def avaliar_teses(db: Session, emitir, resultados: dict[str, float]) -> int:
             continue
         if c.situacao == "SEM_DADO" and antes in gravidade:
             # EBITDA ou lucro negativo some com a conta: calar aqui esconderia a piora
+            abrir_chamada(db, tese, "CRITERIO", f"Critério sem medida: {c.descricao}. {c.nota}")
             emitir(
                 db, "TESE", f"{tese.ticker}: critério da tese ficou sem medida — {c.descricao}. Motivo: {c.nota}.",
-                ativo=tese.ticker, referencia_id=tese.id, fundamentos={"criterio_id": c.id, "de": antes, "para": "SEM_DADO"},
+                ativo=tese.ticker, referencia_id=tese.id,
+                fundamentos={"criterio_id": c.id, "de": antes, "para": "SEM_DADO", "responder_tese": tese.id},
             )
             avisos += 1
             continue
@@ -201,12 +204,14 @@ def avaliar_teses(db: Session, emitir, resultados: dict[str, float]) -> int:
             medido += f", limite {numero(c.limite, c.indicador)}"
         if c.situacao == "ACIONADO":
             texto = f"{tese.ticker}: critério da tese acionado — {c.descricao}. {medido}. Você mantém, ajusta, encerra ou adia?"
+            abrir_chamada(db, tese, "CRITERIO", f"Critério acionado: {c.descricao}. {medido}")
         else:
             texto = f"{tese.ticker}: critério da tese pede atenção — {c.descricao}. {medido}."
         emitir(
             db, "TESE", texto, ativo=tese.ticker, referencia_id=tese.id,
             fundamentos={"criterio_id": c.id, "de": antes, "para": c.situacao, "valor": c.valor_atual,
-                         "limite": c.limite, "periodo": c.periodo_atual},
+                         "limite": c.limite, "periodo": c.periodo_atual,
+                         "responder_tese": tese.id if c.situacao == "ACIONADO" else None},
         )
         avisos += 1
     return avisos
