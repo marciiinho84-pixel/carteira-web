@@ -10,6 +10,12 @@ minhacarteira.duckdns.org {
         reverse_proxy mcp:8001
     }
 
+    # Conector do Claude — login do Google feito pelo próprio servidor MCP
+    @conector path /conector /conector/* /.well-known/oauth-protected-resource/conector/* /.well-known/oauth-authorization-server/conector
+    handle @conector {
+        reverse_proxy mcp:8002
+    }
+
     # NextAuth — OAuth callbacks e session API (Next.js)
     handle /api/auth* {
         reverse_proxy nextjs:3000

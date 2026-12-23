@@ -1057,6 +1057,18 @@ class TesePergunta(Base):
     )
 
 
+class AcaoConector(Base):
+    """Cada gravação que o Claude fez em nome do usuário (mcp/conector.py)."""
+    __tablename__ = "acoes_conector"
+
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    criado_em  = Column(DateTime, nullable=False, default=datetime.utcnow)
+    acao       = Column(Text, nullable=False)
+    dados_json = Column(Text, nullable=False)
+    deu_certo  = Column(Integer, nullable=False)
+    detalhe    = Column(Text, nullable=True)
+
+
 class UsoIA(Base):
     """Uma linha por chamada à API de IA, com o custo já calculado
     (engine/gasto_ia.py). Base da tela de gasto e do teto mensal."""

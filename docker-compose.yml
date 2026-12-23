@@ -66,6 +66,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://carteira:${POSTGRES_PASSWORD}@postgres:5432/carteira
       CACHE_DIR: /data/cache
+      FASTMCP_HOME: /data/fastmcp   # login do conector sobrevive à publicação
     volumes:
       - ./data:/data
     command: >

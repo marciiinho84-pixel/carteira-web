@@ -8,6 +8,7 @@ import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
 import { mascarar, useValoresOcultos } from "@/lib/valores";
+import ConectorClaude from "./ConectorClaude";
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Ativo {
@@ -48,7 +49,7 @@ function statusColor(s: string): string {
   return s.includes("Erro") ? "var(--negative)" : "var(--positive)";
 }
 
-type Tab = "sistema" | "ativos" | "precos" | "aportes";
+type Tab = "sistema" | "ativos" | "precos" | "aportes" | "claude";
 
 export default function Configuracoes() {
   useValoresOcultos(); // redesenha quando o olho muda
@@ -231,8 +232,8 @@ export default function Configuracoes() {
           </h1>
 
           {/* Tabs */}
-          <div className="flex gap-1 border-b" style={{ borderColor: "var(--border)" }}>
-            {([["sistema", "Sistema"], ["ativos", "CAD_ATIVOS"], ["precos", "Preços Manuais"], ["aportes", "Regra Aportes"]] as [Tab, string][]).map(([t, label]) => {
+          <div className="flex gap-1 border-b overflow-x-auto" style={{ borderColor: "var(--border)" }}>
+            {([["sistema", "Sistema"], ["ativos", "CAD_ATIVOS"], ["precos", "Preços Manuais"], ["aportes", "Regra Aportes"], ["claude", "Claude"]] as [Tab, string][]).map(([t, label]) => {
               const active = tab === t;
               return (
                 <button
@@ -591,6 +592,8 @@ export default function Configuracoes() {
               </section>
             </>
           )}
+
+          {tab === "claude" && <ConectorClaude />}
 
           {/* ── Tab Regra de Aportes ────────────────────────────── */}
           {tab === "aportes" && (

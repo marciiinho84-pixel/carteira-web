@@ -26,6 +26,8 @@ from carteira_clean_web.backend.mcp.tools.portfolio import (
     fn_consultar_glossario,
 )
 
+_LEITURA = {"readOnlyHint": True}  # o Claude não precisa pedir licença para consultar
+
 mcp = FastMCP(
     name="Carteira Clean",
     instructions="""
@@ -39,6 +41,7 @@ mcp = FastMCP(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna todas as posições ativas da carteira com:
     - Valor atual, custo médio e P&L de cada posição
@@ -56,6 +59,7 @@ def obter_posicoes() -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna a performance (rentabilidade) da carteira no
     período solicitado, comparada com CDI e IBOV.
@@ -75,6 +79,7 @@ def obter_performance(periodo: str = "ytd", benchmark: str = "ambos") -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Busca a cotação atual de qualquer ativo financeiro e
     cruza com a posição do usuário na carteira.
@@ -98,6 +103,7 @@ def obter_cotacao(ticker: str) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna a atribuição mensal de performance da carteira:
     quais ativos contribuíram (positiva ou negativamente) para o retorno.
@@ -125,6 +131,7 @@ def obter_atribuicao(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna a decomposição Brinson-Fachler da carteira Gerida:
     quanto do excesso de retorno (vs benchmark IPS) veio de
@@ -155,6 +162,7 @@ def obter_brinson(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Analisa a aderência setorial da Carteira Gerida à IPS v1.0.
 
@@ -179,6 +187,7 @@ def analise_aderencia_setorial() -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna anotações de estratégia e decisões do diário do investidor.
 
@@ -201,6 +210,7 @@ def obter_diario(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna sinais técnicos (RSI, MACD, Médias Móveis) e indicadores
     fundamentalistas (P/L, P/VP, ROE, EV/EBITDA, Margem Líq., Dív/EBITDA)
@@ -224,6 +234,7 @@ def obter_sinais(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna indicadores fundamentalistas detalhados (P/L, P/VP, EV/EBITDA,
     ROE, Margem Líquida, Dívida/EBITDA) para ativos da carteira ou lista.
@@ -241,6 +252,7 @@ def obter_fundamentos(tickers: list[str] = None) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna a watchlist do investidor com cotações ao vivo, preço-alvo,
     stop-loss, distância percentual ao alvo e sinal (NA_ZONA / PROXIMO / ACIMA).
@@ -255,6 +267,7 @@ def obter_watchlist() -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     ANÁLISE COMPLETA da carteira de Renda Variável.
     Combina em paralelo: posições RV + sinais técnicos + fundamentos + watchlist.
@@ -272,6 +285,7 @@ def obter_analise_rv() -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna os indicadores fundamentalistas completos persistidos no banco de dados
     para os ativos da carteira ou lista específica de tickers.
@@ -296,6 +310,7 @@ def consultar_fundamentos(tickers: list[str] = None) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna as teses de investimento ativas da carteira (ou de um ticker específico).
 
@@ -316,6 +331,7 @@ def consultar_teses(ticker: str = None) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna o diário de decisões estruturado da carteira.
 
@@ -335,6 +351,7 @@ def consultar_diario(ticker: str = None, periodo: str = "90d") -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Análise de risco ex-ante da Carteira Gerida.
 
@@ -357,6 +374,7 @@ def risco_carteira(tipo: str = "todos") -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Monitoramento de caixa e disciplina de aportes.
 
@@ -377,6 +395,7 @@ def disciplina_caixa() -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna indicadores macro persistidos no banco (fonte: BCB SGS + Focus/Olinda).
 
@@ -404,6 +423,7 @@ def consultar_macro(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna eventos corporativos dos ativos da carteira — passado recente
     + futuro próximo (proventos já pagos são o caso mais comum).
@@ -433,6 +453,7 @@ def consultar_eventos_corporativos(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Perfil comportamental do investidor, calculado sobre o event log histórico.
 
@@ -460,6 +481,7 @@ def perfil_comportamental(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Cruzamento dito-vs-feito: divergências entre o que foi declarado
     (IPS, teses de investimento, diário de decisão) e o comportamento real.
@@ -492,6 +514,7 @@ def divergencias_dito_feito(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Detecta 5 vieses comportamentais a partir do histórico de operações.
 
@@ -512,6 +535,7 @@ def vieses_comportamentais(periodo_meses: int = 12) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Análise fundamentalista em 4 dimensões para um ativo específico.
 
@@ -536,6 +560,7 @@ def analise_fundamentalista(ticker: str) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Filtra ativos da carteira por critérios fundamentalistas.
 
@@ -562,6 +587,7 @@ def screening_fundamentalista(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Tabela comparativa de múltiplos fundamentalistas para 2 a 5 ativos side-by-side.
 
@@ -578,6 +604,7 @@ def comparar_multiplos(tickers: list[str]) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Contexto setorial: performance recente do índice B3 (via taxonomia
     setorial brapi), quais indicadores macro são relevantes para cada
@@ -596,6 +623,7 @@ def contexto_setorial(setor: str = "todos") -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Classifica o regime macroeconômico atual em 4 eixos:
     juros (subindo/estável/caindo), inflação (acelerando/controlada/desacelerando),
@@ -612,6 +640,7 @@ def regime_mercado() -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Análise técnica com sistema de votação para um ativo.
 
@@ -638,6 +667,7 @@ def analise_tecnica(ticker: str, periodo: str = "6mo") -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Gera gráfico candlestick interativo (Plotly HTML) com MMs, Bollinger,
     suportes/resistências, volume e RSI em subplots separados.
@@ -657,6 +687,7 @@ def grafico_tecnico(ticker: str, periodo: str = "6mo") -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Retorna notícias recentes dos ativos via Google News RSS (coletado 2x/dia
     e persistido — yfinance .news foi descontinuado como fonte).
@@ -675,6 +706,7 @@ def noticias_ativos(ticker: str = "carteira", dias: int = 7) -> dict:
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Avalia o impacto de um evento macro nos ativos da carteira.
 
@@ -702,6 +734,7 @@ def impacto_macro(
 
 
 @mcp.tool(
+    annotations=_LEITURA,
     description="""
     Consulta o glossário de indicadores e conceitos de investimento.
 
@@ -721,5 +754,26 @@ def consultar_glossario(termo: str = "", categoria: str = "") -> dict:
     return fn_consultar_glossario(termo, categoria)
 
 
+def _servir():
+    """/mcp (token fixo, só leitura) na 8001; conector com login na 8002."""
+    import asyncio
+
+    import uvicorn
+
+    from carteira_clean_web.backend.mcp.conector import do_ambiente
+
+    apps = [(mcp.http_app(path="/mcp"), 8001), (do_ambiente(), 8002)]
+    servidores = [
+        uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=porta, log_level="warning"))
+        for app, porta in apps if app is not None
+    ]
+
+    async def todos():
+        # se um cair, o processo sai e o Docker sobe os dois de novo
+        await asyncio.wait([asyncio.ensure_future(s.serve()) for s in servidores], return_when=asyncio.FIRST_COMPLETED)
+
+    asyncio.run(todos())
+
+
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http", host="0.0.0.0", port=8001)
+    _servir()
