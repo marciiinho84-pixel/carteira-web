@@ -987,7 +987,7 @@ class TeseChamada(Base):
 
     id            = Column(Integer, primary_key=True, autoincrement=True)
     tese_id       = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
-    origem        = Column(Text, nullable=False)  # CRITERIO, QUEDA, RSI, POSICAO, USUARIO
+    origem        = Column(Text, nullable=False)  # CRITERIO, QUEDA, RSI, POSICAO, VIGIA, USUARIO
     motivo        = Column(Text, nullable=False)
     estado        = Column(Text, nullable=False, default="ABERTA")
     resposta      = Column(Text, nullable=True)
@@ -1011,6 +1011,50 @@ class TeseChamada(Base):
             "aberta_em": self.aberta_em.isoformat() + "Z",
             "respondida_em": self.respondida_em.isoformat() + "Z" if self.respondida_em else None,
         }
+
+
+class Investigacao(Base):
+    """Material lido contra uma tese pelo Vigia e pelo Crítico, já conferido
+    pelo código (engine/vigia.py). Fica registrado mesmo quando não muda nada."""
+    __tablename__ = "investigacoes"
+
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    tese_id      = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
+    chave        = Column(Text, nullable=False)  # doc:<id> ou noticias:<data>
+    titulo       = Column(Text, nullable=False)
+    url          = Column(Text, nullable=True)
+    resultado    = Column(Text, nullable=False)
+    resumo       = Column(Text, nullable=False, default="")
+    detalhe_json = Column(Text, nullable=True)  # leituras e o que a conferência descartou
+    tentativas   = Column(Integer, nullable=False, default=1)
+    criado_em    = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("tese_id", "chave", name="uq_investigacoes_tese_chave"),
+        CheckConstraint(
+            "resultado IN ('SEM_EFEITO','REFORCA','DUVIDA','CHAMADA','SEM_TEXTO','ERRO')",
+            name="ck_investigacoes_resultado"),
+    )
+
+
+class TesePergunta(Base):
+    """Dúvida que o Vigia ou o Crítico deixou em aberto. Vai junto nas próximas
+    leituras e fecha quando um documento responde, ou quando o usuário dispensa."""
+    __tablename__ = "tese_perguntas"
+
+    id              = Column(Integer, primary_key=True, autoincrement=True)
+    tese_id         = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
+    investigacao_id = Column(Integer, ForeignKey("investigacoes.id", ondelete="SET NULL"), nullable=True)
+    pergunta        = Column(Text, nullable=False)
+    estado          = Column(Text, nullable=False, default="ABERTA")
+    resposta        = Column(Text, nullable=True)
+    criado_em       = Column(DateTime, nullable=False, default=datetime.utcnow)
+    fechada_em      = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("estado IN ('ABERTA','RESPONDIDA','DISPENSADA')", name="ck_tese_perguntas_estado"),
+        Index("ix_tese_perguntas_tese", "tese_id"),
+    )
 
 
 class UsoIA(Base):

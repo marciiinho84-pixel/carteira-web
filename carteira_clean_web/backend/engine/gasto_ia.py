@@ -31,6 +31,8 @@ ORIGENS = {
     "maestro": "Conversas com o Maestro",
     "importacao": "Leitura de extratos e notas",
     "memoria": "Memória das conversas",
+    "vigia": "Leitura de documentos e notícias (Vigia)",
+    "critico": "Contestação das leituras (Crítico)",
 }
 
 # US$ por milhão de tokens: (entrada, saída, leitura do cache sobre a entrada).

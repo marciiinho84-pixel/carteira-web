@@ -1,5 +1,6 @@
 """Router: CRUD de teses de investimento (Fatia 4)."""
 
+import json
 from datetime import date, datetime
 from typing import Optional
 
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from carteira_clean_web.backend.api.deps import get_db
-from carteira_clean_web.backend.db.models import IndicadorCVM, Tese, TeseChamada, TeseCriterio
+from carteira_clean_web.backend.db.models import IndicadorCVM, Investigacao, Tese, TeseChamada, TeseCriterio, TesePergunta
 from carteira_clean_web.backend.engine import teses_chamadas as ch
 from carteira_clean_web.backend.engine import teses_criterios as tc
 from carteira_clean_web.backend.engine.avisos_rsi import regra_swing
@@ -144,6 +145,49 @@ def responder_chamada(tese_id: int, body: RespostaCreate, db: Session = Depends(
     ch.responder(db, t, body.resposta, comentario, body.adiar_ate)
     db.commit()
     return {"tese": t.to_dict(), "chamadas": listar_chamadas(tese_id, db)}
+
+
+# ─── Investigações do Vigia e do Crítico ────────────────────────────────────
+
+def _leitura_out(x: dict) -> dict:
+    return {k: x[k] for k in ("efeito", "resumo", "citacoes", "contas", "sustentada", "descartes")}
+
+
+@router.get("/teses/{tese_id}/investigacoes")
+def listar_investigacoes(tese_id: int, db: Session = Depends(get_db)):
+    if not db.get(Tese, tese_id):
+        raise HTTPException(404, "Tese não encontrada")
+    itens = (
+        db.query(Investigacao).filter_by(tese_id=tese_id)
+        .order_by(Investigacao.criado_em.desc(), Investigacao.id.desc()).limit(30)
+    )
+    perguntas = db.query(TesePergunta).filter_by(tese_id=tese_id).order_by(TesePergunta.id.desc()).limit(20)
+    saida = []
+    for i in itens:
+        d = json.loads(i.detalhe_json) if i.detalhe_json else {}
+        saida.append({
+            "id": i.id, "titulo": i.titulo, "url": i.url, "resultado": i.resultado, "resumo": i.resumo,
+            "criado_em": i.criado_em.isoformat() + "Z", "so_manchetes": d.get("so_manchetes", False),
+            "leituras": [{"quem": nome, **_leitura_out(d[k])} for k, nome in (("vigia", "Vigia"), ("critico", "Crítico")) if k in d],
+        })
+    return {
+        "investigacoes": saida,
+        "perguntas": [
+            {"id": p.id, "pergunta": p.pergunta, "estado": p.estado, "resposta": p.resposta,
+             "criado_em": p.criado_em.isoformat() + "Z"} for p in perguntas
+        ],
+    }
+
+
+@router.post("/teses/perguntas/{pergunta_id}/dispensar")
+def dispensar_pergunta(pergunta_id: int, db: Session = Depends(get_db)):
+    p = db.get(TesePergunta, pergunta_id)
+    if not p:
+        raise HTTPException(404, "Pergunta não encontrada")
+    if p.estado == "ABERTA":
+        p.estado, p.fechada_em = "DISPENSADA", datetime.utcnow()
+        db.commit()
+    return {"id": p.id, "estado": p.estado}
 
 
 # ─── Critérios medidos ──────────────────────────────────────────────────────

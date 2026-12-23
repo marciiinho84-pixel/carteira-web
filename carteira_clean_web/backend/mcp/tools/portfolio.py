@@ -2950,7 +2950,7 @@ def _estado_da_carteira() -> dict:
 def fn_consultar_contexto_tese(tese_id: int) -> dict:
     """Tudo que precisa ser visto antes de propor critérios: a tese, a posição,
     o preço, o RSI, os alertas já disparados e o que o app já acompanha."""
-    from carteira_clean_web.backend.db.models import Alerta, Evento, Tese, TeseCriterio
+    from carteira_clean_web.backend.db.models import Alerta, Evento, Investigacao, Tese, TeseCriterio, TesePergunta
     from carteira_clean_web.backend.db.session import get_session
     from carteira_clean_web.backend.engine.avisos_queda import QUEDA_DEMAIS, QUEDA_DIA, QUEDA_SWING
     from carteira_clean_web.backend.engine.avisos_rsi import (
@@ -2999,8 +2999,15 @@ def fn_consultar_contexto_tese(tese_id: int) -> dict:
             {"descricao": c.descricao, "estado": c.estado, "situacao": c.situacao}
             for c in db.query(TeseCriterio).filter(TeseCriterio.tese_id == tese_id, TeseCriterio.estado != "RECUSADO")
         ]
+        investigacoes = [
+            {"material": i.titulo, "data": f"{i.criado_em:%d/%m/%Y}", "resultado": i.resultado, "resumo": i.resumo}
+            for i in db.query(Investigacao).filter(Investigacao.tese_id == tese_id, Investigacao.resultado != "ERRO")
+            .order_by(Investigacao.criado_em.desc()).limit(8)
+        ]
+        perguntas = [p for (p,) in db.query(TesePergunta.pergunta).filter_by(tese_id=tese_id, estado="ABERTA")]
         tese = t.to_dict()
     return {
+        "leituras_do_vigia": investigacoes, "perguntas_em_aberto": perguntas,
         "tese": tese, "posicao": posicao, "leitura_de_mercado": leitura or "sem leitura recente de preço e RSI",
         "alertas_do_ativo": alertas, "o_app_ja_acompanha": ja_acompanha, "criterios_existentes": criterios,
         "balanco": fn_consultar_indicadores_balanco(tese["ticker"]),

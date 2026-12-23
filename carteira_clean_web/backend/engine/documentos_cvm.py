@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from .ingestao_utils import get_logger, registrar_job_run, retry_padrao
-from ..db.models import Ativo, DocumentoCVM, EmpresaCVM, EventoCorporativo, JobRun, WatchlistItem
+from ..db.models import Ativo, DocumentoCVM, EmpresaCVM, EventoCorporativo, JobRun, Tese, WatchlistItem
 from ..db.session import get_session
 
 log = get_logger("documentos_cvm")
@@ -137,11 +137,12 @@ def atualizar_mapa_cvm(ano: int | None = None) -> dict:
 
 
 def _tickers_por_codigo(tickers: list[str] | None) -> dict[str, list[str]]:
-    """{codigo_cvm: [tickers]}: carteira/cadastro + watchlist ativa."""
+    """{codigo_cvm: [tickers]}: carteira/cadastro + watchlist ativa + teses ativas."""
     with get_session() as db:
         alvo = {t.upper() for t in tickers or []}
         alvo |= {t.upper() for (t,) in db.query(Ativo.ticker).all()}
         alvo |= {t.upper() for (t,) in db.query(WatchlistItem.ticker).filter(WatchlistItem.ativo == 1).all()}
+        alvo |= {t.upper() for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA").all()}
         linhas = db.query(EmpresaCVM.ticker, EmpresaCVM.codigo_cvm).filter(EmpresaCVM.ticker.in_(alvo)).all()
     out: dict[str, list[str]] = {}
     for ticker, codigo in linhas:

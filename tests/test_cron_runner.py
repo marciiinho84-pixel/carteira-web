@@ -111,16 +111,18 @@ def test_job_fundamentos_carteira_usa_yfinance():
 
 def test_job_noticias_sem_carteira_nao_coleta():
     with patch.object(cr, "_tickers_carteira", return_value=[]), \
+         patch.object(cr, "_tickers_com_tese", return_value=[]), \
          patch("carteira_clean_web.backend.engine.noticias_rss.coletar_noticias") as mock_col:
         cr.job_noticias()
     mock_col.assert_not_called()
 
 
-def test_job_noticias_com_carteira_coleta():
-    with patch.object(cr, "_tickers_carteira", return_value=["ITUB3", "PETR4"]), \
+def test_job_noticias_com_carteira_e_teses_coleta():
+    with patch.object(cr, "_tickers_carteira", return_value=["PETR4", "ITUB3"]), \
+         patch.object(cr, "_tickers_com_tese", return_value=["PRIO3", "ITUB3"]), \
          patch("carteira_clean_web.backend.engine.noticias_rss.coletar_noticias") as mock_col:
         cr.job_noticias()
-    mock_col.assert_called_once_with(["ITUB3", "PETR4"])
+    mock_col.assert_called_once_with(["ITUB3", "PETR4", "PRIO3"])
 
 
 # ─── 4: delegação direta ─────────────────────────────────────────────────────

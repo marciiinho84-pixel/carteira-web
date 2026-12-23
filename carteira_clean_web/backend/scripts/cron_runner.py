@@ -10,7 +10,8 @@ Uso:
     python3 -m carteira_clean_web.backend.scripts.cron_runner --job <nome>
         Roda 1 job manualmente e sai — usado no backfill inicial e em debug.
         Jobs: cotacoes, proventos, taxonomia, fundamentos_peers, eventos_ipe, noticias,
-              documentos_rad, avisos_rsi, indicadores_cvm, criterios_teses
+              documentos_rad, avisos_rsi, indicadores_cvm, criterios_teses,
+              vigia, vigia_noticias
 
 Agenda (todos os horários em UTC):
     cotacoes           21:30 diário
@@ -24,6 +25,8 @@ Agenda (todos os horários em UTC):
     observacoes_feed   12:30 diário (pré-abertura B3, pregão abre 13:00 UTC)
     documentos_rad     a cada 15 min, dias úteis, 11:00–02:45
     avisos_rsi         a cada 30 min, dias úteis, 13:20–21:50
+    vigia              5 min depois de cada documentos_rad
+    vigia_noticias     22:50, dias úteis (depois da coleta de notícias)
 """
 import argparse
 
@@ -48,6 +51,14 @@ def _tickers_carteira() -> list[str]:
         return []
     estado = engine_cache.get_estado()
     return list(estado.get("ativos", {}).keys())
+
+
+def _tickers_com_tese() -> list[str]:
+    from carteira_clean_web.backend.db.models import Tese
+    from carteira_clean_web.backend.db.session import get_session
+
+    with get_session() as db:
+        return [t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA").distinct()]
 
 
 def job_cotacoes():
@@ -182,9 +193,29 @@ def job_avisos_rsi():
 def job_noticias():
     from carteira_clean_web.backend.engine.noticias_rss import coletar_noticias
 
-    tickers = _tickers_carteira()
+    # tese de ativo ainda sem posição também precisa das manchetes (vigia)
+    tickers = sorted(set(_tickers_carteira()) | set(_tickers_com_tese()))
     if tickers:
         coletar_noticias(tickers)
+
+
+def job_vigia():
+    """Vigia e Crítico leem os documentos novos contra as teses ativas (usa IA)."""
+    _rodar_vigia(noticias=False)
+
+
+def job_vigia_noticias():
+    _rodar_vigia(noticias=True)
+
+
+def _rodar_vigia(noticias: bool):
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.varredura_feed import rodar_vigia
+
+    with get_session() as db:
+        n = rodar_vigia(db, noticias=noticias)
+    if n:
+        log.info(f"vigia: {n} leitura(s)")
 
 
 def job_observacoes_feed():
@@ -211,6 +242,8 @@ _JOBS = {
     "avisos_rsi": job_avisos_rsi,
     "indicadores_cvm": job_indicadores_cvm,
     "criterios_teses": job_criterios_teses,
+    "vigia": job_vigia,
+    "vigia_noticias": job_vigia_noticias,
 }
 
 
@@ -237,6 +270,10 @@ def serve():
     for ident, horas, dias in (("dia", "11-23", "mon-fri"), ("noite", "0-2", "tue-sat")):
         sched.add_job(job_documentos_rad, CronTrigger(day_of_week=dias, hour=horas, minute="*/15"),
                       id=f"documentos_rad_{ident}", misfire_grace_time=600)
+        sched.add_job(job_vigia, CronTrigger(day_of_week=dias, hour=horas, minute="5-59/15"),
+                      id=f"vigia_{ident}", misfire_grace_time=600)
+    sched.add_job(job_vigia_noticias, CronTrigger(day_of_week="mon-fri", hour=22, minute=50),
+                  id="vigia_noticias", misfire_grace_time=3600)
     # Pregão: 10:00–18:00 de Brasília. Yahoo tem ~15 min de atraso, daí o :20/:50.
     sched.add_job(job_avisos_rsi, CronTrigger(day_of_week="mon-fri", hour="13-21", minute="20,50"),
                   id="avisos_rsi", misfire_grace_time=600)
@@ -244,7 +281,8 @@ def serve():
         "cron_runner: agendado (UTC) — cotacoes 21:30 diário | proventos 10:30 diário | taxonomia dom 9h | "
         "fundamentos_carteira dom 8h | fundamentos_peers dom 10h | eventos_ipe dom 11h | "
         "noticias 12h e 22:30 diário | observacoes_feed 12:30 diário | "
-        "documentos_rad a cada 15 min (dias úteis, 8h–24h BRT) | avisos_rsi a cada 30 min no pregão | indicadores_cvm dom 12h | criterios_teses 22h dias úteis"
+        "documentos_rad a cada 15 min (dias úteis, 8h–24h BRT) | avisos_rsi a cada 30 min no pregão | indicadores_cvm dom 12h | criterios_teses 22h dias úteis | "
+        "vigia 5 min depois dos documentos | vigia_noticias 22:50 dias úteis"
     )
     sched.start()
 

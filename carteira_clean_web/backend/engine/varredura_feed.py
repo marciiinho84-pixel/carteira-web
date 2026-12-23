@@ -442,6 +442,12 @@ def rodar_avaliacao_teses(db: Session) -> int:
     return n
 
 
+def rodar_vigia(db: Session, noticias: bool = False) -> int:
+    from . import vigia
+
+    return (vigia.rodar_noticias if noticias else vigia.rodar_documentos)(db, _emitir)
+
+
 def rodar_varredura_rsi(db: Session) -> dict[str, int]:
     from .avisos_rsi import varrer_rsi
 
