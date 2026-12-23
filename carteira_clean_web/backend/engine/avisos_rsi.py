@@ -33,11 +33,11 @@ _REARMA_ALVO = 1.03
 # RSI de 14 períodos com suavização de Wilder só estabiliza com histórico
 _MIN_CANDLES = 60
 
-# Fundamentos mínimos para o aviso de RSI 30. Dívida: definida pelo usuário em
-# 23/12/2026 (acima de 3x não avisa; igual a 3x avisa). None = limite ainda não
-# definido → o aviso sai mostrando o número, sem filtrar.
+# Fundamentos mínimos para o aviso de RSI 30, definidos pelo usuário em
+# 23/12/2026: não avisa com dívida acima de 3x nem com margem abaixo de 5%
+# (no limite exato, avisa). None desliga o filtro.
 DIV_LIQ_EBITDA_MAX: float | None = 3.0
-MARGEM_EBITDA_MIN: float | None = None  # em %, como na tabela fundamentos
+MARGEM_EBITDA_MIN: float | None = 5.0  # em %, como na tabela fundamentos
 
 # BDRs de ETF com histórico curto no Yahoo: o RSI é calculado pelo fundo
 # original convertido em reais (proporção entre os dois conferida em 22/12/2026).

@@ -90,6 +90,18 @@ def test_divida_acima_de_3x_nao_avisa_a_entrada_mas_avisa_a_saida(db, divida, av
     assert _rodar(db, {"POMO4": 71})["RSI"] == 1
 
 
+@pytest.mark.parametrize("margem, avisa", [(5.0, 1), (4.9, 0), (-29.0, 0)])
+def test_margem_abaixo_de_5_nao_avisa_a_entrada_mas_avisa_a_saida(db, margem, avisa):
+    # EBITDA negativo: a dívida/EBITDA fica vazia e quem barra é a margem
+    db.add_all([
+        IndicadorCVM(ticker="POMO4", periodo=AGORA.date(), indicador="MARGEM_EBITDA", valor=margem, calculado_em=AGORA),
+        IndicadorCVM(ticker="POMO4", periodo=AGORA.date(), indicador="DIV_LIQ_EBITDA", valor=None, calculado_em=AGORA),
+    ])
+    db.commit()
+    assert _rodar(db, {"POMO4": 29})["RSI"] == avisa
+    assert _rodar(db, {"POMO4": 71})["RSI"] == 1
+
+
 def test_preco_alvo_avisa_uma_vez_e_rearma(db):
     _watch(db, alvo=5.0)
     avisos = [_rodar(db, {"RDOR3": 50}, posicoes={}, preco=p)["ALVO"] for p in (5.5, 5.0, 4.8, 5.1, 4.9, 5.2, 5.0)]
