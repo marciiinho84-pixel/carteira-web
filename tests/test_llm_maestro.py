@@ -189,11 +189,11 @@ def test_conversa_sem_fim_e_interrompida(db):
 
 def test_claude_reaproveita_o_texto_repetido_sem_alterar_a_conversa(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
-    uso = SimpleNamespace(input_tokens=1, output_tokens=1)
-    pensou = SimpleNamespace(type="thinking")
-    chamou = SimpleNamespace(type="tool_use", id="t1", name="f", input={})
-    respostas = [SimpleNamespace(content=[pensou, chamou], stop_reason="tool_use", usage=uso),
-                 SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], stop_reason="end_turn", usage=uso)]
+    uso = N(input_tokens=1, output_tokens=1)
+    pensou = N(type="thinking")
+    chamou = N(type="tool_use", id="t1", name="f", input={})
+    respostas = [N(content=[pensou, chamou], stop_reason="tool_use", usage=uso),
+                 N(content=[N(type="text", text="ok")], stop_reason="end_turn", usage=uso)]
     with patch("anthropic.Anthropic") as cli:
         criar = cli.return_value.messages.create
         criar.side_effect = respostas
