@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
 import SeletorModelo from "@/components/maestro/SeletorModelo";
+import TextoMaestro from "@/components/maestro/TextoMaestro";
 import { useAutomacao } from "@/lib/automacao";
 import { useDitado } from "@/lib/ditado";
 import { gastoIA, reais, COR_SITUACAO_GASTO, type GastoIA } from "@/lib/api";
@@ -68,111 +69,114 @@ function formatTime(iso: string | undefined): string {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
 }
 
-// ── ToolCallIndicator ────────────────────────────────────────────────────────
+// ── Consultas do Maestro ────────────────────────────────────────────────────────
 
-function ToolCallIndicator({ tool, done }: { tool: ToolCallState; done: boolean }) {
-  const [expanded, setExpanded] = useState(false);
+// O que cada consulta significa para quem lê; sem tradução, usa o nome sem "_"
+const CONSULTAS: Record<string, string> = {
+  analise_aderencia_setorial: "aderência à política",
+  analise_fundamentalista: "fundamentos",
+  analise_tecnica: "análise técnica",
+  atualizar_tese: "atualização da tese",
+  comparar_multiplos: "comparação de múltiplos",
+  consultar_contexto_tese: "situação da tese",
+  consultar_diario_decisoes: "diário de decisões",
+  consultar_eventos_corporativos: "eventos das empresas",
+  consultar_fundamentos: "fundamentos",
+  consultar_glossario: "glossário",
+  consultar_indicadores_balanco: "balanços oficiais",
+  consultar_macro: "juros, inflação e dólar",
+  consultar_teses: "teses",
+  contexto_setorial: "momento do setor",
+  criar_alerta: "criação de alerta",
+  disciplina_caixa: "disciplina de caixa",
+  divergencias_dito_feito: "dito e feito",
+  forcar_coleta: "atualização dos dados",
+  grafico_tecnico: "gráfico",
+  impacto_macro: "impacto do cenário",
+  invalidar_tese: "encerramento da tese",
+  listar_alertas: "alertas",
+  noticias_ativos: "notícias",
+  obter_analise_rv: "renda variável",
+  obter_atribuicao: "origem do retorno",
+  obter_brinson: "alocação e seleção",
+  obter_cotacao: "cotação",
+  obter_diario: "diário",
+  obter_fundamentos: "fundamentos",
+  obter_performance: "rentabilidade",
+  obter_posicoes: "posições",
+  obter_sinais: "sinais",
+  obter_watchlist: "watchlist",
+  perfil_comportamental: "seu perfil de decisão",
+  pesquisar_web: "pesquisa na internet",
+  propor_criterios_tese: "proposta de critérios",
+  regime_mercado: "momento do mercado",
+  registrar_decisao_diario: "registro no diário",
+  registrar_tese: "registro da tese",
+  risco_carteira: "risco da carteira",
+  screening_fundamentalista: "filtro de ações",
+  verificar_alertas: "alertas",
+  vieses_comportamentais: "vieses de decisão",
+};
 
-  // Gráfico técnico: renderizar iframe quando resultado disponível
-  let chartArquivo: string | null = null;
-  if (tool.name === "grafico_tecnico" && tool.result) {
-    try {
-      const r = JSON.parse(tool.result);
-      if (r.arquivo) {
-        chartArquivo = (r.arquivo as string).split("/").pop() ?? null;
-      }
-    } catch { /* ignora */ }
-  }
+const nomeConsulta = (t: ToolCallState) => CONSULTAS[t.name] ?? t.name.replaceAll("_", " ");
 
+function Consultas({ tools }: { tools: ToolCallState[] }) {
+  const atual = tools.find((t) => !t.done);
+  const nomes = [...new Set(tools.map(nomeConsulta))];
   return (
-    <div className="my-1.5 text-xs">
-      <div className="flex items-start gap-2">
-        <span className="mt-0.5" style={{ color: "var(--positive)" }}>{done ? "✓" : "⟳"}</span>
-        <div className="flex-1">
-          <button
-            onClick={() => setExpanded(!expanded)}
-            className="transition-colors text-left"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {done ? "chamou" : "chamando"}{" "}
-            <span style={{ color: "var(--accent-strong)", fontFamily: "var(--font-plex-mono)" }}>{tool.name}</span>
-            {tool.args && tool.args !== "{}" && (
-              <span className="ml-1" style={{ color: "var(--text-faint)" }}>▾</span>
-            )}
-          </button>
-          {expanded && tool.args && (
-            <pre
-              className="mt-1 text-[10px] rounded p-2 overflow-x-auto max-h-32"
-              style={{ color: "var(--text-muted)", background: "var(--bg-app)" }}
-            >
-              {(() => {
-                try {
-                  return JSON.stringify(JSON.parse(tool.args), null, 2);
-                } catch {
-                  return tool.args;
-                }
-              })()}
-            </pre>
-          )}
-        </div>
-      </div>
-      {chartArquivo && (
-        <div className="mt-2 rounded-lg overflow-hidden border" style={{ borderColor: "var(--border)" }}>
-          <iframe
-            src={`${API_BASE}/charts/${chartArquivo}`}
-            className="w-full border-0"
-            style={{ height: "920px" }}
-            title="Gráfico técnico"
-          />
-        </div>
-      )}
-    </div>
+    <details className="mb-2 text-xs" style={{ color: "var(--text-muted)" }}>
+      <summary className="cursor-pointer">
+        {atual ? `Consultando: ${nomeConsulta(atual)}…` : `Consultou ${nomes.length === 1 ? nomes[0] : `${nomes.length} fontes de dados`}`}
+      </summary>
+      <ul className="mt-1 pl-4 list-disc space-y-0.5">
+        {nomes.map((n) => <li key={n}>{n}</li>)}
+      </ul>
+    </details>
   );
+}
+
+// arquivo do gráfico técnico, quando a consulta já devolveu um
+function graficoDe(tool: ToolCallState): string | null {
+  if (tool.name !== "grafico_tecnico" || !tool.result) return null;
+  try {
+    return (JSON.parse(tool.result).arquivo as string | undefined)?.split("/").pop() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // ── MessageBubble ─────────────────────────────────────────────────────────────
 
 function MessageBubble({ msg }: { msg: ChatMessage }) {
-  const isUser = msg.role === "user";
-
-  return (
-    <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
-      {!isUser && (
+  if (msg.role === "user") {
+    return (
+      <div className="flex justify-end">
         <div
-          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 border"
-          style={{ background: "rgba(193,95,60,0.14)", borderColor: "rgba(193,95,60,0.3)" }}
+          className="max-w-[85%] rounded-2xl px-4 py-2.5 border text-[15px] leading-relaxed whitespace-pre-wrap break-words"
+          style={{ background: "rgba(193,95,60,0.12)", borderColor: "rgba(193,95,60,0.3)", color: "var(--text-primary)" }}
         >
-          <span className="text-xs font-bold" style={{ color: "var(--accent-strong)" }}>M</span>
+          {msg.content}
         </div>
-      )}
-      <div
-        className="max-w-[80%] rounded-2xl px-4 py-3 border"
-        style={
-          isUser
-            ? { background: "rgba(193,95,60,0.12)", borderColor: "rgba(193,95,60,0.3)", color: "var(--text-body)" }
-            : { background: "var(--bg-card)", borderColor: "var(--border)", color: "var(--text-body)" }
-        }
-      >
-        {/* Tool calls */}
-        {msg.toolCalls && msg.toolCalls.length > 0 && (
-          <div className="mb-2 pb-2 border-b" style={{ borderColor: "var(--border-soft)" }}>
-            {msg.toolCalls.map((tc) => (
-              <ToolCallIndicator key={tc.id} tool={tc} done={tc.done} />
-            ))}
-          </div>
-        )}
-
-        {/* Content */}
-        <div className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</div>
       </div>
-      {isUser && (
-        <div
-          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 border"
-          style={{ background: "rgba(108,99,196,0.14)", borderColor: "rgba(108,99,196,0.3)" }}
-        >
-          <span className="text-xs font-bold" style={{ color: "var(--purple-accent)" }}>V</span>
+    );
+  }
+  const tools = msg.toolCalls ?? [];
+  const graficos = tools.map(graficoDe).filter((a) => a !== null);
+  if (!msg.content && !tools.length) return null; // ainda pensando: o indicador já aparece
+  return (
+    <div>
+      {tools.length > 0 && <Consultas tools={tools} />}
+      {graficos.map((arquivo) => (
+        <div key={arquivo} className="my-3 rounded-lg overflow-hidden border" style={{ borderColor: "var(--border)" }}>
+          <iframe
+            src={`${API_BASE}/charts/${arquivo}`}
+            className="w-full border-0"
+            style={{ height: "920px" }}
+            title="Gráfico técnico"
+          />
         </div>
-      )}
+      ))}
+      {msg.content && <TextoMaestro texto={msg.content} />}
     </div>
   );
 }
@@ -251,6 +255,11 @@ export default function MaestroPage() {
   // Abre sidebar por padrão no desktop
   useEffect(() => {
     if (window.innerWidth >= 768) setSidebarOpen(true);
+  }, []);
+
+  // No celular a lista cobre a conversa: escolher uma já fecha a lista
+  const fecharListaNoCelular = useCallback(() => {
+    if (window.innerWidth < 768) setSidebarOpen(false);
   }, []);
 
   // Load conversas
@@ -456,12 +465,14 @@ export default function MaestroPage() {
     const id = crypto.randomUUID();
     setActiveThreadId(id);
     setMessages([]);
+    fecharListaNoCelular();
   };
 
   // 9a: carregar mensagens de uma conversa existente do DB
   const openConversation = useCallback(async (convId: number) => {
     setActiveThreadId(String(convId));
     setMessages([]);
+    fecharListaNoCelular();
     try {
       const token = getToken();
       const res = await fetch(`${API_BASE}/conversas/${convId}/mensagens`, {
@@ -478,7 +489,7 @@ export default function MaestroPage() {
     } catch {
       // silently fail — conversa abre vazia
     }
-  }, []);
+  }, [fecharListaNoCelular]);
 
   // 9c: apagar conversa
   const deleteConversation = useCallback(async (convId: number, e: React.MouseEvent) => {
@@ -744,7 +755,9 @@ export default function MaestroPage() {
         )}
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 py-4">
+          {/* z acima da textura de papel, que senão clareia as letras */}
+          <div className="relative z-[21] mx-auto w-full max-w-3xl min-h-full space-y-6">
           {messages.length === 0 && (
             <div className="flex flex-col items-center justify-center h-full text-center gap-4 py-16">
               <div
@@ -788,14 +801,7 @@ export default function MaestroPage() {
 
           {/* Streaming indicator */}
           {streaming && (
-            <div className="flex gap-3 justify-start">
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 border"
-                style={{ background: "rgba(193,95,60,0.14)", borderColor: "rgba(193,95,60,0.3)" }}
-              >
-                <span className="text-xs font-bold" style={{ color: "var(--accent-strong)" }}>M</span>
-              </div>
-              <div className="rounded-2xl px-4 py-3 border" style={{ background: "var(--bg-card)", borderColor: "var(--border)" }}>
+            <div role="status" aria-label="O Maestro está respondendo">
                 <span className="inline-flex gap-1">
                   {[0, 150, 300].map((delay) => (
                     <span
@@ -805,11 +811,11 @@ export default function MaestroPage() {
                     />
                   ))}
                 </span>
-              </div>
             </div>
           )}
 
           <div ref={messagesEndRef} />
+          </div>
         </div>
 
         {/* Input */}
