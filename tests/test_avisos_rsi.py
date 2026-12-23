@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from carteira_clean_web.backend.db.models import Base, Fundamento, ObservacaoFeed, Tese, WatchlistItem
+from carteira_clean_web.backend.db.models import Base, Fundamento, IndicadorCVM, ObservacaoFeed, Tese, WatchlistItem
 from carteira_clean_web.backend.engine import avisos_rsi as ar
 from carteira_clean_web.backend.engine.varredura_feed import _emitir
 
@@ -80,13 +80,14 @@ def test_texto_traz_fundamentos_tese_e_resultado(db):
         assert trecho in t
 
 
-def test_fundamentos_minimos_so_filtram_a_entrada(db):
-    db.add(Fundamento(ticker="POMO4", indicador="DIV_LIQ_EBITDA", valor=6.0, fonte="t",
-                      data_referencia=AGORA.date(), fetched_at=AGORA))
-    db.commit()
-    with patch.object(ar, "DIV_LIQ_EBITDA_MAX", 4.0):
-        assert _rodar(db, {"POMO4": 29})["RSI"] == 0
-        assert _rodar(db, {"POMO4": 71})["RSI"] == 1
+@pytest.mark.parametrize("divida, avisa", [(2.9, 1), (3.0, 1), (3.1, 0), (None, 1)])
+def test_divida_acima_de_3x_nao_avisa_a_entrada_mas_avisa_a_saida(db, divida, avisa):
+    if divida is not None:
+        db.add(IndicadorCVM(ticker="POMO4", periodo=AGORA.date(), indicador="DIV_LIQ_EBITDA",
+                            valor=divida, calculado_em=AGORA))
+        db.commit()
+    assert _rodar(db, {"POMO4": 29})["RSI"] == avisa
+    assert _rodar(db, {"POMO4": 71})["RSI"] == 1
 
 
 def test_preco_alvo_avisa_uma_vez_e_rearma(db):
@@ -124,7 +125,6 @@ def test_tese_de_swing_mostra_a_leitura_e_a_zona(db):
 
 
 def test_aviso_usa_o_balanco_oficial_e_nao_o_yahoo(db):
-    from carteira_clean_web.backend.db.models import IndicadorCVM
     db.add_all([
         Fundamento(ticker="POMO4", indicador="DIV_LIQ_EBITDA", valor=4.0, fetched_at=AGORA, data_referencia=AGORA.date()),
         IndicadorCVM(ticker="POMO4", periodo=AGORA.date(), indicador="DIV_LIQ_EBITDA", valor=1.3, calculado_em=AGORA),
