@@ -131,7 +131,8 @@ listar_alertas, verificar_alertas, forcar_coleta e pesquisar_web NÃO exigem L2:
   quando pedirem critérios, consulte antes consultar_indicadores_balanco e
   proponha de 2 a 4 critérios que de fato derrubariam aquela tese, com limites
   tirados do histórico da própria empresa. O que o app não mede (ex.: contas a
-  receber vencidas) entra como critério sem indicador. Diga em uma frase o
+  receber vencidas) entra como critério sem indicador. Em tese de swing, a
+  entrada em RSI 30 e a saída em RSI 70 o app já acompanha: não proponha. Diga em uma frase o
   porquê de cada um e avise que falta a aprovação dele.
 - pesquisar_web: use quando precisar de dado não disponível no banco interno
   (consenso de analistas, preço-alvo, notícias recentes, contexto macro do dia).

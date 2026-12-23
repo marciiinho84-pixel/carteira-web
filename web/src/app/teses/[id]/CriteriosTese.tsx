@@ -26,6 +26,11 @@ interface Criterio {
   historico: { periodo: string; texto: string }[];
 }
 
+interface Swing {
+  entrada: number; saida: number; rsi: number | null; zona: "ENTRADA" | "SAIDA" | "ESPERA" | null;
+  macd_acima?: boolean | null; preco?: number; data?: string; hora?: string | null;
+}
+
 interface Indicador { codigo: string; nome: string; unidade: string; origem: string }
 
 const SITUACAO: Record<Situacao, { rotulo: string; cor: string }> = {
@@ -55,9 +60,48 @@ function regraTexto(c: Criterio): string | null {
   return c.periodos > 1 ? `${base} · aciona com ${c.periodos} resultados seguidos` : base;
 }
 
+const ZONA = {
+  ENTRADA: { rotulo: "Zona de entrada", cor: "var(--positive)" },
+  SAIDA: { rotulo: "Avaliar a saída", cor: "var(--warning)" },
+  ESPERA: { rotulo: "Entre os dois pontos", cor: "var(--text-muted)" },
+};
+
+function RegraSwing({ s }: { s: Swing }) {
+  const z = s.zona ? ZONA[s.zona] : null;
+  const [, mes, dia] = (s.data ?? "").split("-");
+  return (
+    <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: "var(--border-soft)", background: "var(--bg-app)" }}>
+      <div className="flex items-start justify-between gap-x-3 gap-y-0.5 flex-wrap">
+        <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>Sua regra de swing: RSI</p>
+        {z && <span className="text-xs font-bold whitespace-nowrap" style={{ color: z.cor }}>● {z.rotulo}</span>}
+      </div>
+      {s.rsi == null ? (
+        <p className="text-xs italic" style={{ color: "var(--text-faint)" }}>Ainda sem leitura. O app confere a cada 30 minutos durante o pregão.</p>
+      ) : (
+        <>
+          <div role="img" aria-label={`RSI ${s.rsi}, entrada em ${s.entrada}, saída em ${s.saida}`} className="relative h-2 rounded-full" style={{ background: "var(--border-soft)" }}>
+            <span className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${s.entrada}%`, background: "var(--positive)", opacity: 0.35 }} />
+            <span className="absolute inset-y-0 right-0 rounded-r-full" style={{ width: `${100 - s.saida}%`, background: "var(--warning)", opacity: 0.35 }} />
+            <span className="absolute -top-1 h-4 w-1 rounded" style={{ left: `calc(${s.rsi}% - 2px)`, background: "var(--text-primary)" }} />
+          </div>
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            RSI <strong style={{ ...mono, color: "var(--text-primary)" }}>{String(s.rsi).replace(".", ",")}</strong>
+            {" "}· entrada em {s.entrada} · saída em {s.saida}
+            {s.macd_acima != null && ` · MACD ${s.macd_acima ? "acima" : "abaixo"} do sinal`}
+          </p>
+          <p className="text-xs" style={{ color: "var(--text-faint)" }}>
+            Leitura de {dia}/{mes}{s.hora ? ` às ${s.hora}, preço com ~15 min de atraso` : ", último pregão"}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function CriteriosTese({ teseId, ticker }: { teseId: number; ticker: string }) {
   const [criterios, setCriterios] = useState<Criterio[] | null>(null);
   const [indicadores, setIndicadores] = useState<Indicador[]>([]);
+  const [swing, setSwing] = useState<Swing | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [ajustando, setAjustando] = useState<number | null>(null);
@@ -66,8 +110,8 @@ export default function CriteriosTese({ teseId, ticker }: { teseId: number; tick
   const [novo, setNovo] = useState({ descricao: "", indicador: "", regra: "MAX", limite: "", periodos: "1" });
 
   const carregar = useCallback(
-    () => apiFetch<{ criterios: Criterio[]; indicadores: Indicador[] }>(`/teses/${teseId}/criterios`)
-      .then((d) => { setCriterios(d.criterios); setIndicadores(d.indicadores); })
+    () => apiFetch<{ criterios: Criterio[]; indicadores: Indicador[]; swing: Swing | null }>(`/teses/${teseId}/criterios`)
+      .then((d) => { setCriterios(d.criterios); setIndicadores(d.indicadores); setSwing(d.swing); })
       .catch((e: unknown) => setErro(e instanceof Error ? e.message : "Erro ao carregar critérios")),
     [teseId],
   );
@@ -190,6 +234,8 @@ export default function CriteriosTese({ teseId, ticker }: { teseId: number; tick
         </Link>
       </div>
       {erro && <p className="text-xs" style={{ color: "var(--negative)" }}>{erro}</p>}
+
+      {swing && <RegraSwing s={swing} />}
 
       {propostos.length > 0 && (
         <div className="space-y-2">

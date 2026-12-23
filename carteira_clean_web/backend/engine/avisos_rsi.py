@@ -15,6 +15,7 @@ ainda está aberto, então o RSI pode mudar até o fechamento.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -22,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from .ingestao_utils import get_logger
 from .tecnico import _macd, _rsi
-from ..db.models import Fundamento, Tese, VarreduraEstado, WatchlistItem
+from ..db.models import Fundamento, IndicadorCVM, Tese, VarreduraEstado, WatchlistItem
 
 log = get_logger("avisos_rsi")
 
@@ -100,7 +101,40 @@ def _num(v: float, casas: int = 2) -> str:
     return f"{v:.{casas}f}".replace(".", ",")
 
 
+def _guardar_leitura(db: Session, ticker: str, d: dict, rsi: float, agora: datetime) -> None:
+    """Última leitura, para a tela da tese de swing mostrar sem ir ao Yahoo."""
+    macd, sinal, _ = _macd(d["closes"])
+    acima = None if macd[-1] is None or sinal[-1] is None else macd[-1] > sinal[-1]
+    est = _estado(db, "RSI", f"leitura:{ticker}")
+    est.valor = json.dumps({
+        "rsi": round(rsi, 1), "macd_acima": acima, "preco": d["preco"],
+        "data": str(d["data"]), "hora": f"{agora:%H:%M}" if d["data"] == agora.date() else None,
+    })
+    est.atualizado_em = datetime.utcnow()
+
+
+def regra_swing(db: Session, tese: Tese) -> dict | None:
+    """A regra de entrada e saída do usuário aplicada à tese de swing. RSI em 70
+    não derruba a tese: é o ponto em que ela pode ter cumprido o papel."""
+    if tese.bloco_ips != "SWING_TRADE":
+        return None
+    out = {"entrada": RSI_ENTRADA, "saida": RSI_SAIDA, "rsi": None, "zona": None}
+    est = db.query(VarreduraEstado).filter_by(categoria="RSI", chave=f"leitura:{tese.ticker}").first()
+    if est is not None:
+        out.update(json.loads(est.valor))
+        out["zona"] = "ENTRADA" if out["rsi"] <= RSI_ENTRADA else "SAIDA" if out["rsi"] >= RSI_SAIDA else "ESPERA"
+    return out
+
+
 def _fundamentos(db: Session, ticker: str) -> dict[str, float | None]:
+    # Balanço oficial primeiro: o Yahoo chega a dar 4,0x onde o balanço dá 1,3x.
+    # Se o oficial existe e está vazio (banco, EBITDA negativo), fica vazio.
+    oficiais: dict[str, float | None] = {
+        i.indicador: i.valor
+        for i in db.query(IndicadorCVM).filter_by(ticker=ticker).order_by(IndicadorCVM.periodo)
+    }
+    if oficiais:
+        return {k: oficiais.get(k) for k in ("DIV_LIQ_EBITDA", "MARGEM_EBITDA", "ROE", "INADIMPLENCIA")}
     out = {}
     for ind in ("DIV_LIQ_EBITDA", "MARGEM_EBITDA"):
         row = (
@@ -123,7 +157,7 @@ def _fundamentos_reprovam(f: dict[str, float | None]) -> bool:
     )
 
 
-def _contexto(db: Session, ticker: str, d: dict, f: dict, pos) -> tuple[str, dict]:
+def _contexto(db: Session, ticker: str, d: dict, f: dict, pos, zona: str | None = None) -> tuple[str, dict]:
     macd, sinal, _ = _macd(d["closes"])
     m, s = macd[-1], sinal[-1]
     partes = [f"Preço R$ {_num(d['preco'])}"]
@@ -134,10 +168,17 @@ def _contexto(db: Session, ticker: str, d: dict, f: dict, pos) -> tuple[str, dic
         partes.append(f"dívida líq./EBITDA {_num(div, 1)}x")
     if margem is not None:
         partes.append(f"margem EBITDA {_num(margem, 1)}%")
-    if div is None and margem is None:
+    if f.get("ROE") is not None:
+        partes.append(f"ROE {_num(f['ROE'], 1)}%")
+    if f.get("INADIMPLENCIA") is not None:
+        partes.append(f"inadimplência {_num(f['INADIMPLENCIA'], 1)}%")
+    if all(v is None for v in f.values()):
         partes.append("sem fundamentos cadastrados")
-    tese = db.query(Tese.id).filter(Tese.ticker == ticker, Tese.status == "ATIVA").first()
-    partes.append("tese ativa" if tese else "sem tese registrada")
+    tese = db.query(Tese.id, Tese.bloco_ips).filter(Tese.ticker == ticker, Tese.status == "ATIVA").first()
+    if tese and zona == "SAIDA" and tese.bloco_ips == "SWING_TRADE":
+        partes.append("tese de swing chegou ao ponto de avaliar a saída")
+    else:
+        partes.append("tese ativa" if tese else "sem tese registrada")
     resultado = None
     if pos is not None and pos.custo_medio:
         resultado = (d["preco"] / pos.custo_medio - 1) * 100
@@ -155,7 +196,9 @@ def varrer_rsi(db: Session, posicoes: dict, emitir, agora: datetime | None = Non
     `emitir` é varredura_feed._emitir (injetado para evitar import circular)."""
     agora = agora or datetime.now(_BRT)
     watch = {w.ticker.upper(): w for w in db.query(WatchlistItem).filter(WatchlistItem.ativo == 1).all()}
-    tickers = sorted(set(posicoes) | set(watch))
+    # tese de swing sem posição ainda: acompanha para mostrar o ponto de entrada
+    teses = {t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA", Tese.bloco_ips == "SWING_TRADE")}
+    tickers = sorted(set(posicoes) | set(watch) | teses)
     n = {"RSI": 0, "ALVO": 0}
     if not tickers:
         return n
@@ -163,9 +206,12 @@ def varrer_rsi(db: Session, posicoes: dict, emitir, agora: datetime | None = Non
 
     for t in tickers:
         d = dados.get(t)
-        if d is None or d["data"] != agora.date():
-            continue  # sem negócio hoje: o candle é antigo, não há cruzamento novo
+        if d is None:
+            continue
         rsi = _rsi(d["closes"])[-1]
+        _guardar_leitura(db, t, d, rsi, agora)
+        if d["data"] != agora.date():
+            continue  # sem negócio hoje: o candle é antigo, não há cruzamento novo
         f = _fundamentos(db, t)
         pos = posicoes.get(t)
         quando = f"(até {agora:%d/%m %H:%M}, preço com ~15 min de atraso)"
@@ -176,10 +222,10 @@ def varrer_rsi(db: Session, posicoes: dict, emitir, agora: datetime | None = Non
             log.info(f"rsi: {t} em {rsi:.1f}, mas abaixo dos fundamentos mínimos — sem aviso")
             novo = est.valor if est.valor != "SAIDA" else "NEUTRO"
         elif novo != est.valor and (novo == "ENTRADA" or (novo == "SAIDA" and pos is not None)):
-            texto, extra = _contexto(db, t, d, f, pos)
+            texto, extra = _contexto(db, t, d, f, pos, novo)
             zona = "zona de entrada" if novo == "ENTRADA" else "zona de saída"
             limite = "30 ou menos" if novo == "ENTRADA" else "70 ou mais"
-            onde = "carteira" if pos is not None else "watchlist"
+            onde = "carteira" if pos is not None else "watchlist" if t in watch else "tese"
             emitir(
                 db, "RSI", f"{t}: RSI em {_num(rsi, 1)} ({limite}, {zona} da sua regra) · {onde} · {texto} {quando}",
                 ativo=t, fundamentos={"rsi": rsi, "zona": novo, "origem": onde, **extra},

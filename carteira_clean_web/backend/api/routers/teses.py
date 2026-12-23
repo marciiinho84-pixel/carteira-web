@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from carteira_clean_web.backend.api.deps import get_db
 from carteira_clean_web.backend.db.models import IndicadorCVM, Tese, TeseCriterio
 from carteira_clean_web.backend.engine import teses_criterios as tc
+from carteira_clean_web.backend.engine.avisos_rsi import regra_swing
 
 router = APIRouter(tags=["teses"])
 
@@ -160,6 +161,7 @@ def listar_criterios(tese_id: int, db: Session = Depends(get_db)):
         .order_by(TeseCriterio.id).all()
     )
     return {
+        "swing": regra_swing(db, t),
         "criterios": [_criterio_out(c, historico.get(c.indicador, [])[-5:]) for c in itens],
         "indicadores": [{"codigo": k, "nome": n, "unidade": u, "origem": o} for k, (n, u, o) in tc.INDICADORES.items()],
     }
