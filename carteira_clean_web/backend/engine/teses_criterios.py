@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from .ingestao_utils import get_logger, registrar_job_run
 from .teses_chamadas import abrir as abrir_chamada
-from ..db.models import EmpresaCVM, IndicadorCVM, MacroIndicador, Tese, TeseCriterio
+from ..db.models import EmpresaCVM, IndicadorCVM, MacroIndicador, Tese, TeseCriterio, WatchlistItem
 from ..db.session import get_session
 
 log = get_logger("teses_criterios")
@@ -263,13 +263,16 @@ def _gravar(ticker: str, trimestres: list[dict]) -> int:
 
 
 def coletar_indicadores(tickers: list[str]) -> dict:
-    """Recalcula os indicadores dos ativos da carteira e das teses: CVM
+    """Recalcula os indicadores dos ativos da carteira, das teses e da
+    watchlist: CVM
     (empresas), Banco Central (bancos) e SEC (BDRs)."""
     from . import indicadores_bcb, indicadores_sec
 
     with registrar_job_run("indicadores_cvm") as job:
         with get_session() as db:
             alvo = {t.upper() for t in tickers} | {t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA")}
+            # o aviso de RSI 30 da watchlist também confere dívida e margem
+            alvo |= {t.upper() for (t,) in db.query(WatchlistItem.ticker).filter(WatchlistItem.ativo == 1)}
         n, vazias, falhas = 0, 0, []
         for nome, fonte in (("CVM", _da_cvm), ("Banco Central", indicadores_bcb.coletar), ("SEC", indicadores_sec.coletar)):
             # uma fonte fora do ar não pode impedir as outras

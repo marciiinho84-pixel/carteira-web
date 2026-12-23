@@ -70,7 +70,7 @@ class WatchlistItem(Base):
 
     id          = Column(Integer, primary_key=True, autoincrement=True)
     ticker      = Column(String(20), nullable=False)
-    preco_alvo  = Column(Float, nullable=False)
+    preco_alvo  = Column(Float, nullable=True)  # sem alvo, vale só o aviso de RSI 30
     stop_loss   = Column(Float, nullable=True)
     motivo      = Column(Text, nullable=True)
     data_adicao = Column(Date, nullable=False, default=date.today)

@@ -723,6 +723,7 @@ def fn_consultar_fundamentos(tickers: list[str] | None = None) -> dict:
 
 def fn_obter_watchlist() -> dict:
     """Retorna a watchlist com cotações ao vivo e distância até o preço-alvo."""
+    from carteira_clean_web.backend.api.routers.watchlist import _sinal
     from carteira_clean_web.backend.db.session import get_session
     from carteira_clean_web.backend.db.models import WatchlistItem
 
@@ -755,10 +756,7 @@ def fn_obter_watchlist() -> dict:
             dist_alvo = round((alvo - cotacao) / cotacao * 100, 2) if (cotacao and alvo) else None
             dist_stop = round((cotacao - stop) / stop * 100, 2) if (cotacao and stop) else None
 
-            sinal = "SEM_DADOS"
-            if cotacao and alvo:
-                diff = (alvo - cotacao) / cotacao * 100
-                sinal = "ACIMA" if diff <= 0 else ("PROXIMO" if diff <= 3 else "NA_ZONA")
+            sinal = _sinal(cotacao, alvo)  # mesma regra da tela
 
             result.append({
                 "ticker": item.ticker,
@@ -775,6 +773,85 @@ def fn_obter_watchlist() -> dict:
         return {"total": len(result), "itens": result}
     finally:
         session.close()
+
+
+def _ativo_existe(db, ticker: str) -> bool:
+    """Código digitado ou ditado errado não pode virar item da watchlist."""
+    from carteira_clean_web.backend.api.routers.watchlist import _get_cotacao
+    from carteira_clean_web.backend.db.models import Ativo, EmpresaCVM
+
+    return bool(
+        db.query(EmpresaCVM.ticker).filter_by(ticker=ticker).first()
+        or db.query(Ativo.id).filter_by(ticker=ticker).first()
+        or _get_cotacao(ticker)
+    )
+
+
+def fn_incluir_watchlist(
+    ticker: str, preco_alvo: float | None = None, stop_loss: float | None = None, motivo: str | None = None,
+) -> dict:
+    """Inclui o ativo na watchlist, ou completa o que já está lá."""
+    from datetime import date
+
+    from carteira_clean_web.backend.db.models import WatchlistItem
+    from carteira_clean_web.backend.db.session import get_session
+
+    ticker = ticker.strip().upper()
+    if any(v is not None and v <= 0 for v in (preco_alvo, stop_loss)):
+        return {"erro": "Preço deve ser maior que zero."}
+    with get_session() as db:
+        if not ticker or not _ativo_existe(db, ticker):
+            return {"erro": f"Não encontrei o ativo {ticker}. Confira o código com o investidor. Nada foi gravado."}
+        item = (
+            db.query(WatchlistItem).filter(WatchlistItem.ticker == ticker, WatchlistItem.ativo == 1)
+            .order_by(WatchlistItem.id.desc()).first()
+        )
+        acao = "ja_estava" if item else "incluido"
+        if item is None:
+            item = WatchlistItem(ticker=ticker, data_adicao=date.today(), ativo=1)
+        novos = {k: v for k, v in (("preco_alvo", preco_alvo), ("stop_loss", stop_loss), ("motivo", motivo)) if v is not None}
+        alvo, stop = novos.get("preco_alvo", item.preco_alvo), novos.get("stop_loss", item.stop_loss)
+        if alvo and stop and stop >= alvo:
+            return {"erro": "O stop precisa ser menor que o preço de entrada. Nada foi gravado."}
+        if acao == "ja_estava" and any(getattr(item, k) != v for k, v in novos.items()):
+            acao = "atualizado"
+        for k, v in novos.items():
+            setattr(item, k, v)
+        db.add(item)
+        db.commit()
+        return {
+            "ok": True, "acao": acao, "ticker": ticker, "preco_alvo": item.preco_alvo, "stop_loss": item.stop_loss,
+            "motivo": item.motivo,
+            "o_app_vai_avisar": ["RSI em 30 ou menos, se a dívida e a margem passarem no filtro"]
+            + (["preço igual ou abaixo do preço de entrada"] if item.preco_alvo else []),
+        }
+
+
+def fn_remover_watchlist(ticker: str) -> dict:
+    from carteira_clean_web.backend.db.models import WatchlistItem
+    from carteira_clean_web.backend.db.session import get_session
+
+    ticker = ticker.strip().upper()
+    with get_session() as db:
+        itens = db.query(WatchlistItem).filter(WatchlistItem.ticker == ticker, WatchlistItem.ativo == 1).all()
+        if not itens:
+            return {"erro": f"{ticker} não está na watchlist."}
+        for i in itens:
+            i.ativo = 0  # sai da lista, mas o registro fica
+        db.commit()
+    return {"ok": True, "acao": "removido", "ticker": ticker}
+
+
+def fn_listar_documentos_oficiais(ticker: str, dias: int = 200) -> dict:
+    from carteira_clean_web.backend.engine.documentos_oficiais import listar
+
+    return listar(ticker, dias)
+
+
+def fn_ler_documento_oficial(ticker: str, protocolo: str, foco: str = "", paginas: list[int] | None = None) -> dict:
+    from carteira_clean_web.backend.engine.documentos_oficiais import ler
+
+    return ler(ticker, protocolo, foco, paginas)
 
 
 # ── TOOL 8 — ANÁLISE COMPLETA RV ─────────────────────────────────

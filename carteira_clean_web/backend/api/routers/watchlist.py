@@ -43,7 +43,9 @@ def _get_cotacao(ticker: str) -> Optional[float]:
     return None
 
 
-def _sinal(cotacao: Optional[float], preco_alvo: float) -> str:
+def _sinal(cotacao: Optional[float], preco_alvo: Optional[float]) -> Optional[str]:
+    if preco_alvo is None:
+        return None  # sem preço de entrada não há o que comparar
     if cotacao is None:
         return "SEM_DADOS"
     if cotacao <= preco_alvo:
@@ -57,7 +59,7 @@ def _to_out(item: WatchlistItem) -> dict:
     cotacao = _get_cotacao(item.ticker)
     alvo = item.preco_alvo
     stop = item.stop_loss
-    dist_alvo = (alvo - cotacao) / cotacao * 100 if cotacao else None
+    dist_alvo = (alvo - cotacao) / cotacao * 100 if (cotacao and alvo) else None
     dist_stop = (cotacao - stop) / stop * 100 if (cotacao and stop) else None
     return {
         "id": item.id,
@@ -77,7 +79,7 @@ def _to_out(item: WatchlistItem) -> dict:
 
 class WatchlistCreate(BaseModel):
     ticker: str
-    preco_alvo: float
+    preco_alvo: Optional[float] = None
     stop_loss: Optional[float] = None
     motivo: Optional[str] = None
 
@@ -92,7 +94,7 @@ class WatchlistCreate(BaseModel):
     @field_validator("preco_alvo")
     @classmethod
     def alvo_positivo(cls, v):
-        if v <= 0:
+        if v is not None and v <= 0:
             raise ValueError("preco_alvo deve ser maior que zero")
         return v
 
@@ -114,7 +116,7 @@ def listar(db: Session = Depends(get_db)):
 
 @router.post("", status_code=201)
 def criar(body: WatchlistCreate, db: Session = Depends(get_db)):
-    if body.stop_loss is not None and body.stop_loss >= body.preco_alvo:
+    if body.stop_loss is not None and body.preco_alvo is not None and body.stop_loss >= body.preco_alvo:
         raise HTTPException(400, "stop_loss deve ser menor que preco_alvo")
     item = WatchlistItem(
         ticker=body.ticker,
@@ -142,7 +144,7 @@ def atualizar(item_id: int, body: WatchlistUpdate, db: Session = Depends(get_db)
         item.stop_loss = body.stop_loss
     if body.motivo is not None:
         item.motivo = body.motivo
-    if item.stop_loss and item.stop_loss >= item.preco_alvo:
+    if item.stop_loss and item.preco_alvo and item.stop_loss >= item.preco_alvo:
         raise HTTPException(400, "stop_loss deve ser menor que preco_alvo")
     db.commit()
     db.refresh(item)

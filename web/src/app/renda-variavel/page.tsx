@@ -100,13 +100,13 @@ interface SinalItem {
 interface WatchlistItem {
   id: number;
   ticker: string;
-  preco_alvo?: number;
+  preco_alvo?: number | null;
   stop_loss?: number | null;
   motivo?: string | null;
   cotacao_atual?: number | null;
   distancia_alvo_pct?: number | null;
   distancia_stop_pct?: number | null;
-  sinal?: string;
+  sinal?: string | null;
 }
 
 interface DecisaoItem {
@@ -194,14 +194,14 @@ export default function RendaVariavel() {
   }, [router, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function addWatchlist() {
-    if (!wlTicker.trim() || !wlAlvo) return;
+    if (!wlTicker.trim()) return;
     setWlAdding(true);
     try {
       await apiFetch("/watchlist", {
         method: "POST",
         body: JSON.stringify({
           ticker: wlTicker.trim().toUpperCase(),
-          preco_alvo: Number(wlAlvo),
+          preco_alvo: wlAlvo ? Number(wlAlvo) : null,
           stop_loss: wlStop ? Number(wlStop) : null,
           motivo: wlMotivo.trim() || null,
         }),
@@ -532,7 +532,7 @@ export default function RendaVariavel() {
                   <input
                     value={wlAlvo}
                     onChange={(e) => setWlAlvo(e.target.value)}
-                    placeholder="Preço alvo"
+                    placeholder="Entrada (opc.)"
                     type="number"
                     className="rounded px-2 py-1.5 text-sm w-28 border focus:outline-none"
                     style={{ background: "var(--bg-app)", borderColor: "var(--border)", color: "var(--text-body)" }}
@@ -554,7 +554,7 @@ export default function RendaVariavel() {
                   />
                   <button
                     onClick={addWatchlist}
-                    disabled={wlAdding || !wlTicker.trim() || !wlAlvo}
+                    disabled={wlAdding || !wlTicker.trim()}
                     className="rounded px-3 py-2 text-sm font-medium border disabled:opacity-40 transition"
                     style={{ whiteSpace: "nowrap", background: "rgba(193,95,60,0.08)", color: "var(--accent-strong)", borderColor: "rgba(193,95,60,0.4)" }}
                   >
@@ -568,7 +568,7 @@ export default function RendaVariavel() {
                     {watchlist.map((w) => (
                       <div key={w.id} className="flex items-center gap-3 px-5 py-3 flex-wrap">
                         <Link href={`/ativos/${w.ticker}`} className="font-bold w-20 shrink-0" style={{ color: "var(--text-primary)", fontFamily: "var(--font-plex-mono)" }}>{w.ticker}</Link>
-                        {w.preco_alvo != null && <span className="text-sm" style={{ color: "var(--text-muted)", fontFamily: "var(--font-plex-mono)" }}>alvo: {brl(w.preco_alvo, 2)}</span>}
+                        {w.preco_alvo != null && <span className="text-sm" style={{ color: "var(--text-muted)", fontFamily: "var(--font-plex-mono)" }}>entrada: {brl(w.preco_alvo, 2)}</span>}
                         {w.stop_loss != null && <span className="text-sm" style={{ color: "var(--negative)", fontFamily: "var(--font-plex-mono)" }}>stop: {brl(w.stop_loss, 2)}</span>}
                         {w.cotacao_atual != null && <span className="text-sm" style={{ color: "var(--text-muted)", fontFamily: "var(--font-plex-mono)" }}>cot.: {brl(w.cotacao_atual, 2)}</span>}
                         {w.sinal && (
