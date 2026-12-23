@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { clearToken } from "@/lib/api";
+import { useValoresOcultos } from "@/lib/valores";
+import BotaoValores from "@/components/BotaoValores";
 
 function IconSalaDeComando() {
   return (
@@ -156,6 +158,7 @@ const LINKS = [
 
 export default function Nav() {
   const [collapsed, setCollapsed] = useState(false);
+  const ocultos = useValoresOcultos();
   // no celular o menu aberto toma metade da tela: começa recolhido
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a largura só existe no navegador
@@ -219,15 +222,20 @@ export default function Nav() {
         </button>
       </div>
 
+      <div className="px-2.5 pt-2">
+        <BotaoValores comTexto={!collapsed} />
+      </div>
+
       {/* Nav links */}
       <nav className="flex-1 py-2 space-y-0.5 overflow-hidden px-2.5">
         {LINKS.map((l) => {
+          const label = ocultos ? l.label.replace(/ R\$.*/, "") : l.label;
           const active = pathname === l.href || pathname.startsWith(l.href + "/");
           return (
             <Link
               key={l.href}
               href={l.href}
-              title={collapsed ? l.label : undefined}
+              title={collapsed ? label : undefined}
               className="flex items-center gap-2.5 px-2.5 py-2 text-[13px] transition rounded-lg"
               style={{
                 background: active ? "rgba(193,95,60,0.12)" : "transparent",
@@ -238,7 +246,7 @@ export default function Nav() {
               <span className="shrink-0">
                 <l.Icon />
               </span>
-              {!collapsed && <span className="truncate whitespace-nowrap">{l.label}</span>}
+              {!collapsed && <span className="truncate whitespace-nowrap">{label}</span>}
             </Link>
           );
         })}

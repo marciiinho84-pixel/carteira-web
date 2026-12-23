@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
 import Link from "next/link";
 import { apiFetch, clearToken } from "@/lib/api";
+import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 const TIPOS = [
   "COMPRA", "VENDA", "DIVIDENDO", "JCP", "RENDIMENTO",
@@ -36,12 +37,13 @@ function Field({ label, required, children }: { label: string; required?: boolea
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 type Tab = "formulario" | "historico" | "importar";
 
 export default function NovoEvento() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("formulario");
 
@@ -653,7 +655,7 @@ export default function NovoEvento() {
                             <td className="px-3 py-2" style={{ color: "var(--text-muted)" }}>{e.tipo}</td>
                             <td className="px-3 py-2 text-right" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{e.qtd != null ? e.qtd.toFixed(4) : "—"}</td>
                             <td className="px-3 py-2 text-right" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{brl(e.valor)}</td>
-                            <td className="px-3 py-2 max-w-[120px] truncate" style={{ color: "var(--text-faint)" }}>{e.obs ?? "—"}</td>
+                            <td className="px-3 py-2 max-w-[120px] truncate" style={{ color: "var(--text-faint)" }}>{textoSemReais(e.obs ?? "—")}</td>
                             <td className="px-3 py-2 text-center">
                               <div className="flex gap-2 justify-center">
                                 <button onClick={() => { setEditId(e.id); setEditObs(e.obs ?? ""); }} className="hover:underline text-[10px]" style={{ color: "var(--purple-accent)" }}>Editar</button>
@@ -703,7 +705,7 @@ export default function NovoEvento() {
                   className="rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between"
                   style={{ borderColor: "rgba(201,134,43,0.4)", background: "rgba(201,134,43,0.08)", color: "var(--warning)" }}
                 >
-                  ⚠ {impReconAlerta}<button onClick={() => setImpReconAlerta(null)} className="ml-4 text-xs flex-shrink-0">✕</button>
+                  ⚠ {textoSemReais(impReconAlerta)}<button onClick={() => setImpReconAlerta(null)} className="ml-4 text-xs flex-shrink-0">✕</button>
                 </div>
               )}
               {impErr && (
@@ -878,7 +880,7 @@ export default function NovoEvento() {
                             <td className="px-3 py-2" style={{ color: "var(--text-muted)" }}>{ev.tipo}</td>
                             <td className="px-3 py-2 text-right" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{ev.qtd != null ? ev.qtd.toFixed(4) : "—"}</td>
                             <td className="px-3 py-2 text-right" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{brl(ev.valor)}</td>
-                            <td className="px-3 py-2 max-w-[160px] truncate" style={{ color: "var(--text-faint)" }}>{ev.obs ?? ""}</td>
+                            <td className="px-3 py-2 max-w-[160px] truncate" style={{ color: "var(--text-faint)" }}>{textoSemReais(ev.obs ?? "")}</td>
                           </tr>
                         ))}
                       </tbody>

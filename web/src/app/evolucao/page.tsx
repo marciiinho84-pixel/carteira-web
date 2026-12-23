@@ -10,6 +10,7 @@ import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
 import EvolucaoChart from "./EvolucaoChart";
 import DrawdownChart from "./DrawdownChart";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface EvolucaoDiaria {
   data: string;
@@ -27,7 +28,7 @@ interface EvolucaoDiaria {
 }
 
 function brl(n: number): string {
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 }));
 }
 
 function pct(n: number, digits = 2): string {
@@ -91,6 +92,7 @@ function agruparMensal(serie: EvolucaoDiaria[]): {
 }
 
 export default function Evolucao() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const firstLoad = useRef(true);

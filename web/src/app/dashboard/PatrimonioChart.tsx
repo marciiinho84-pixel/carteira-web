@@ -8,6 +8,7 @@ import {
   type ISeriesApi,
   type Time,
 } from "lightweight-charts";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Ponto {
   time: string;
@@ -46,6 +47,7 @@ function LegendItem({ color, label, dashed }: { color: string; label: string; da
 }
 
 export default function PatrimonioChart({ patrimonio, twr, cdi, ibov }: Props) {
+  const ocultos = useValoresOcultos(); // redesenha quando o olho muda
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -80,7 +82,7 @@ export default function PatrimonioChart({ patrimonio, twr, cdi, ibov }: Props) {
       priceFormat: {
         type: "custom",
         minMove: 0.01,
-        formatter: (v: number) => "R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + "M",
+        formatter: (v: number) => mascarar("R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + "M"),
       },
     });
     areaSeries.setData(patrimonio as { time: Time; value: number }[]);
@@ -166,7 +168,7 @@ export default function PatrimonioChart({ patrimonio, twr, cdi, ibov }: Props) {
       chartTop.remove();
       chartBot.remove();
     };
-  }, [patrimonio, twr, cdi, ibov]);
+  }, [patrimonio, twr, cdi, ibov, ocultos]);
 
   return (
     <div ref={wrapperRef}>

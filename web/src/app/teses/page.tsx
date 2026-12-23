@@ -9,6 +9,7 @@ import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
 import FormularioTese from "@/components/maestro/FormularioTese";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 interface Tese {
   id: number;
@@ -46,6 +47,7 @@ const BLOCO_LABEL: Record<string, string> = {
 const cardShadow = "0 1px 3px rgba(61,54,41,0.06)";
 
 export default function Teses() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const firstLoad = useRef(true);
@@ -223,10 +225,10 @@ export default function Teses() {
                           </div>
                         </div>
                         {t.racional && (
-                          <p className="mt-1 text-xs line-clamp-2" style={{ color: "var(--text-body)" }}>{t.racional}</p>
+                          <p className="mt-1 text-xs line-clamp-2" style={{ color: "var(--text-body)" }}>{textoSemReais(t.racional)}</p>
                         )}
                         {t.criterio_invalidacao && (
-                          <p className="mt-0.5 text-[10px]" style={{ color: "var(--warning)" }}>⚠ {t.criterio_invalidacao.slice(0, 80)}{t.criterio_invalidacao.length > 80 ? "…" : ""}</p>
+                          <p className="mt-0.5 text-[10px]" style={{ color: "var(--warning)" }}>⚠ {textoSemReais(t.criterio_invalidacao.slice(0, 80))}{t.criterio_invalidacao.length > 80 ? "…" : ""}</p>
                         )}
                       </Link>
                     ))}

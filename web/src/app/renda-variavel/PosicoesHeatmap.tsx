@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { treemapLayout, interpolateColor } from "./treemapUtils";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 export interface PosicaoHeat {
   ticker: string;
@@ -22,7 +23,7 @@ const SEQUENCIAL = ["#EFE7D8", "#DDBBA0", "#C15F3C"];
 
 function brl(v: number): string {
   const abs = Math.abs(v);
-  const s = "R$ " + abs.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const s = mascarar("R$ " + abs.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   return (v < 0 ? "-" : "") + s;
 }
 
@@ -40,6 +41,7 @@ const MODOS: { key: Modo; label: string }[] = [
 ];
 
 export default function PosicoesHeatmap({ posicoes }: { posicoes: PosicaoHeat[] }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [modo, setModo] = useState<Modo>("dia");
   const [hover, setHover] = useState<string | null>(null);
 

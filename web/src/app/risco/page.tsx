@@ -9,6 +9,7 @@ import Nav from "@/components/Nav";
 import ActionBar from "@/components/ActionBar";
 import { apiFetch, clearToken, salaDeComando, type BlocoIPS } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Posicao {
   ticker: string;
@@ -23,7 +24,7 @@ interface Posicao {
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 function pct(n: number | null | undefined): string {
@@ -43,6 +44,7 @@ const BLOCO_LABEL: Record<string, string> = {
 const cardShadow = "0 1px 3px rgba(61,54,41,0.06)";
 
 export default function Risco() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const firstLoad = useRef(true);

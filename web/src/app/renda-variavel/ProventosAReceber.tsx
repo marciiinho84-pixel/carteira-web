@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Provento {
   id: number;
@@ -27,7 +28,7 @@ const mono = { fontFamily: "var(--font-plex-mono)" };
 const TIPO: Record<string, string> = { DIVIDENDO: "Dividendo", JCP: "JCP", RENDIMENTO: "Rendimento" };
 
 function brl(n: number): string {
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 function dataBr(iso: string): string {
   const [a, m, d] = iso.split("-");
@@ -40,6 +41,7 @@ function lerValor(txt: string): number {
 }
 
 export default function ProventosAReceber({ refreshKey, onLancado }: { refreshKey: number; onLancado: () => void }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [dados, setDados] = useState<AReceber | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [editando, setEditando] = useState<number | null>(null);

@@ -8,6 +8,7 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken, salaDeComando, type BlocoIPS } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Posicao {
   ticker: string;
@@ -35,7 +36,7 @@ const cardShadow = "0 1px 3px rgba(61,54,41,0.06)";
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 function pct(n: number | null | undefined): string {
@@ -78,6 +79,7 @@ function BarraVisual({ real, alvo, min, max }: { real: number; alvo: number; min
 }
 
 export default function BlocoPage() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const params = useParams<{ bloco: string }>();
   const bloco = (params?.bloco ?? "").toUpperCase();
   const router = useRouter();

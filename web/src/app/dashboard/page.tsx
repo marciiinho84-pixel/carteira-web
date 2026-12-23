@@ -10,6 +10,7 @@ import ActionBar from "@/components/ActionBar";
 import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
 import PatrimonioChart from "./PatrimonioChart";
+import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 interface Alerta { nivel: string; ativo: string; mensagem: string }
 interface VencRF { ticker: string; familia?: string; data_vencimento: string; dias_restantes: number; valor_atual?: number; alerta: string }
@@ -80,7 +81,7 @@ interface DecisaoPendente {
 
 function brl(n: number | null | undefined, digits = 0): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
 }
 function pct(n: number | null | undefined, d = 2): string {
   if (n == null) return "—";
@@ -179,6 +180,7 @@ function AlocacaoDonut({ dados }: { dados: { nome: string; valor: number }[] }) 
 }
 
 export default function Dashboard() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -404,7 +406,7 @@ export default function Dashboard() {
                         <div key={i} className="flex items-start gap-3 px-5 py-3">
                           <span className="text-xs font-bold shrink-0 mt-0.5" style={{ color: nivelCor[a.nivel] ?? amber }}>{a.nivel}</span>
                           <Link href={`/ativos/${a.ativo}`} className="text-xs font-semibold shrink-0 hover:underline" style={{ color: "var(--text-primary)", fontFamily: "var(--font-plex-mono)" }}>{a.ativo}</Link>
-                          <span className="text-xs" style={{ color: "var(--text-body)" }}>{a.mensagem}</span>
+                          <span className="text-xs" style={{ color: "var(--text-body)" }}>{textoSemReais(a.mensagem)}</span>
                         </div>
                       ))}
                     </div>

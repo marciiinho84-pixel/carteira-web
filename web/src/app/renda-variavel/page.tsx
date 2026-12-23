@@ -14,6 +14,7 @@ import TreemapSetorial, { type SetorDetalhado } from "./TreemapSetorial";
 import ProventosAReceber from "./ProventosAReceber";
 import PerformanceRVChart, { type Marcador } from "./PerformanceRVChart";
 import RankingPnl from "./RankingPnl";
+import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 // ─── Tipos (endpoints já existentes) ─────────────────────────────────────────
 
@@ -121,7 +122,7 @@ interface DecisaoItem {
 
 function brl(n: number | null | undefined, d = 2): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 }
 function brlSinal(n: number | null | undefined, d = 2): string {
   if (n == null) return "—";
@@ -141,6 +142,7 @@ const THRESH_ATENCAO = -0.15;
 const THRESH_CRITICO = -0.25;
 
 export default function RendaVariavel() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey, triggerRefresh } = useRefreshSignal();
   const [rv, setRv] = useState<CarteiraRV | null>(null);
@@ -577,7 +579,7 @@ export default function RendaVariavel() {
                             {w.sinal}
                           </span>
                         )}
-                        {w.motivo && <span className="text-xs flex-1 truncate" style={{ color: "var(--text-faint)" }}>{w.motivo}</span>}
+                        {w.motivo && <span className="text-xs flex-1 truncate" style={{ color: "var(--text-faint)" }}>{textoSemReais(w.motivo)}</span>}
                         <button
                           onClick={() => removeWatchlist(w.id)}
                           className="ml-auto text-sm shrink-0 transition"

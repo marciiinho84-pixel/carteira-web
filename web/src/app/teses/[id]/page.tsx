@@ -10,6 +10,7 @@ import { apiFetch, clearToken } from "@/lib/api";
 import CriteriosTese from "./CriteriosTese";
 import RespostaTese from "./RespostaTese";
 import InvestigacoesTese from "./InvestigacoesTese";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 interface Tese {
   id: number;
@@ -52,6 +53,7 @@ function Semaforo({ nivel }: { nivel: string }) {
 }
 
 export default function DetalheTese() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const params = useParams<{ id: string }>();
   const id = params?.id;
   const router = useRouter();
@@ -183,25 +185,25 @@ export default function DetalheTese() {
               {tese.racional && (
                 <div>
                   <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-faint)" }}>Racional / Tese</h2>
-                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{tese.racional}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{textoSemReais(tese.racional)}</p>
                 </div>
               )}
               {tese.cenario_esperado && (
                 <div>
                   <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-faint)" }}>Cenário Esperado</h2>
-                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{tese.cenario_esperado}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{textoSemReais(tese.cenario_esperado)}</p>
                 </div>
               )}
               {tese.observacao_encerramento && (
                 <div>
                   <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-faint)" }}>O que aprendi</h2>
-                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{tese.observacao_encerramento}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--text-body)" }}>{textoSemReais(tese.observacao_encerramento)}</p>
                 </div>
               )}
               {tese.criterio_invalidacao && (
                 <div>
                   <h2 className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--warning)" }}>⚠ Critério de Invalidação (texto original)</h2>
-                  <p className="text-sm leading-relaxed" style={{ color: "var(--warning)" }}>{tese.criterio_invalidacao}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--warning)" }}>{textoSemReais(tese.criterio_invalidacao)}</p>
                 </div>
               )}
             </section>

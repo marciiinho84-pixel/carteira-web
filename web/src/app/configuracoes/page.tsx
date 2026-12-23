@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 // ── Types ──────────────────────────────────────────────────────────
 interface Ativo {
@@ -40,7 +41,7 @@ function relativeTime(iso: string | undefined): string {
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 function statusColor(s: string): string {
@@ -50,6 +51,7 @@ function statusColor(s: string): string {
 type Tab = "sistema" | "ativos" | "precos" | "aportes";
 
 export default function Configuracoes() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("sistema");
 
@@ -578,7 +580,7 @@ export default function Configuracoes() {
                           <tr key={p.id} className="border-b" style={{ borderColor: "var(--border-soft)" }}>
                             <td className="px-3 py-1.5 font-bold" style={{ color: "var(--text-primary)", fontFamily: "var(--font-plex-mono)" }}>{p.ticker}</td>
                             <td className="px-3 py-1.5" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{String(p.data)}</td>
-                            <td className="px-3 py-1.5 text-right" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{p.valor.toLocaleString("pt-BR", { minimumFractionDigits: 6, maximumFractionDigits: 6 })}</td>
+                            <td className="px-3 py-1.5 text-right" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{mascarar(p.valor.toLocaleString("pt-BR", { minimumFractionDigits: 6, maximumFractionDigits: 6 }))}</td>
                             <td className="px-3 py-1.5" style={{ color: "var(--text-muted)" }}>{p.fonte ?? "—"}</td>
                           </tr>
                         ))}

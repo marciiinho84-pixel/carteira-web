@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, reais } from "@/lib/api";
+import { useValoresOcultos } from "@/lib/valores";
 
 interface Modelo {
   id: string;
@@ -15,6 +16,7 @@ interface Lista { atual: string; modelos: Modelo[] }
 
 /** Troca o modelo do Maestro. A escolha fica no servidor e vale em todos os aparelhos. */
 export default function SeletorModelo({ bloqueado }: { bloqueado: boolean }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [lista, setLista] = useState<Lista | null>(null);
   const [aberto, setAberto] = useState(false);
   const [salvando, setSalvando] = useState(false);

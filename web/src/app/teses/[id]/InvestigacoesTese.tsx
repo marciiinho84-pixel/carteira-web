@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 interface Leitura {
   quem: string;
@@ -46,6 +47,7 @@ const EFEITO: Record<Leitura["efeito"], string> = {
 const NO_INICIO = 5;
 
 export default function InvestigacoesTese({ teseId }: { teseId: number }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [itens, setItens] = useState<Investigacao[] | null>(null);
   const [perguntas, setPerguntas] = useState<Pergunta[]>([]);
   const [todas, setTodas] = useState(false);
@@ -93,7 +95,7 @@ export default function InvestigacoesTese({ teseId }: { teseId: number }) {
           <ul className="mt-1 space-y-2">
             {abertas.map((p) => (
               <li key={p.id} className="flex items-start justify-between gap-3 text-sm" style={{ color: "var(--text-body)" }}>
-                <span>{p.pergunta}</span>
+                <span>{textoSemReais(p.pergunta)}</span>
                 <button onClick={() => dispensar(p.id)} className="shrink-0 text-xs underline" style={{ color: "var(--text-muted)" }}>
                   Dispensar
                 </button>
@@ -112,7 +114,7 @@ export default function InvestigacoesTese({ teseId }: { teseId: number }) {
                 {" · "}{new Date(i.criado_em).toLocaleDateString("pt-BR")}{" · "}
                 {i.url ? <a href={i.url} target="_blank" rel="noreferrer" className="underline break-words">{i.titulo}</a> : i.titulo}
               </div>
-              <p className="mt-1">{i.resumo}</p>
+              <p className="mt-1">{textoSemReais(i.resumo)}</p>
               {i.leituras.length > 0 && (
                 <details className="mt-1">
                   <summary className="text-xs cursor-pointer" style={{ color: "var(--text-muted)" }}>{i.leituras.length > 1 ? "Ver as duas análises e os trechos" : "Ver a análise"}</summary>
@@ -120,11 +122,11 @@ export default function InvestigacoesTese({ teseId }: { teseId: number }) {
                     {i.leituras.map((l) => (
                       <div key={l.quem} className="text-xs space-y-1">
                         <p>
-                          <strong>{l.quem}:</strong> {EFEITO[l.efeito]}{!l.sustentada && " (descartada: sem trecho confirmado)"}. {l.resumo}
+                          <strong>{l.quem}:</strong> {EFEITO[l.efeito]}{!l.sustentada && " (descartada: sem trecho confirmado)"}. {textoSemReais(l.resumo)}
                         </p>
                         {l.citacoes.map((c, n) => (
                           <blockquote key={n} className="border-l-2 pl-2" style={{ borderColor: "var(--border)" }}>
-                            “{c.trecho}” <span style={{ color: "var(--text-muted)" }}>{c.por_que}</span>
+                            “{textoSemReais(c.trecho)}” <span style={{ color: "var(--text-muted)" }}>{textoSemReais(c.por_que)}</span>
                           </blockquote>
                         ))}
                         {l.descartes.map((d, n) => <p key={n} style={{ color: "var(--warning)" }}>{d}</p>)}
@@ -148,7 +150,7 @@ export default function InvestigacoesTese({ teseId }: { teseId: number }) {
         <details>
           <summary className="text-xs cursor-pointer" style={{ color: "var(--text-muted)" }}>Perguntas já respondidas ({respondidas.length})</summary>
           <ul className="mt-2 space-y-2 text-xs">
-            {respondidas.map((p) => <li key={p.id}><strong>{p.pergunta}</strong><span className="block">{p.resposta}</span></li>)}
+            {respondidas.map((p) => <li key={p.id}><strong>{textoSemReais(p.pergunta)}</strong><span className="block">{textoSemReais(p.resposta)}</span></li>)}
           </ul>
         </details>
       )}

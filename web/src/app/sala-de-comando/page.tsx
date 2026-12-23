@@ -17,6 +17,7 @@ import {
 import { useAutomacao } from "@/lib/automacao";
 import Nav from "@/components/Nav";
 import ActionBar from "@/components/ActionBar";
+import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 // ─── Papel & Tinta — tokens em globals.css ────────────────────────────────────
 
@@ -32,7 +33,7 @@ function pct(n: number | undefined | null, digits = 2): string {
 
 function brl(n: number | undefined | null): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 }));
 }
 
 function relativeTime(iso: string | undefined): string {
@@ -185,6 +186,7 @@ const CATEGORIA_META: Record<CategoriaObservacao, { label: string; color: string
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function SalaDeComando() {
+  const ocultos = useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const [email, setEmail] = useState<string | null>(null);
   const [data, setData] = useState<SalaDeComandoData | null>(null);
@@ -401,7 +403,7 @@ export default function SalaDeComando() {
                         </span>
                       </div>
                       <p className={`text-xs leading-relaxed ${expanded ? "" : "line-clamp-3"}`} style={{ color: "var(--text-body)" }}>
-                        {obs.conteudo}
+                        {textoSemReais(obs.conteudo)}
                       </p>
                       {obs.ativos_relacionados.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -511,11 +513,11 @@ export default function SalaDeComando() {
                       </Link>
                     )}
                     {t.racional && (
-                      <p className="text-[10px] line-clamp-2" style={{ color: "var(--text-muted)" }}>{t.racional}</p>
+                      <p className="text-[10px] line-clamp-2" style={{ color: "var(--text-muted)" }}>{textoSemReais(t.racional)}</p>
                     )}
                     {t.criterio_invalidacao && (
                       <p className="text-[10px]" style={{ color: "var(--negative)" }}>
-                        ⚠ {t.criterio_invalidacao.slice(0, 80)}
+                        ⚠ {textoSemReais(t.criterio_invalidacao.slice(0, 80))}
                         {t.criterio_invalidacao.length > 80 ? "…" : ""}
                       </p>
                     )}
@@ -574,7 +576,7 @@ export default function SalaDeComando() {
             className="rounded-xl border"
             style={{ borderColor: "var(--border)", background: "var(--bg-card)", boxShadow: cardShadow }}
           >
-            <SectionHeader icon="🎯" title="Meta R$ 3M" sub="Progress-to-goal" />
+            <SectionHeader icon="🎯" title={ocultos ? "Meta" : "Meta R$ 3M"} sub="Progress-to-goal" />
             <div className="px-5 pb-5 space-y-5">
               {!data?.meta?.patrimonio_atual ? (
                 <p className="text-xs italic" style={{ color: "var(--text-faint)" }}>Engine não calculado.</p>
@@ -584,7 +586,7 @@ export default function SalaDeComando() {
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs">
                       <span className="font-semibold" style={{ color: "var(--text-primary)", fontFamily: "var(--font-plex-mono)" }}>{brl(data.meta.patrimonio_atual)}</span>
-                      <span style={{ color: "var(--text-faint)" }}>R$ 3.000.000</span>
+                      <span style={{ color: "var(--text-faint)" }}>{mascarar("R$ 3.000.000")}</span>
                     </div>
                     <div className="rounded-full overflow-hidden" style={{ height: 14, background: "var(--border-soft)" }}>
                       <div

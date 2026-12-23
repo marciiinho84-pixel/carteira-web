@@ -9,11 +9,13 @@ import React, {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
+import BotaoValores from "@/components/BotaoValores";
 import SeletorModelo from "@/components/maestro/SeletorModelo";
 import TextoMaestro from "@/components/maestro/TextoMaestro";
 import { useAutomacao } from "@/lib/automacao";
 import { useDitado } from "@/lib/ditado";
 import { gastoIA, reais, COR_SITUACAO_GASTO, type GastoIA } from "@/lib/api";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "https://minhacarteira.duckdns.org/api/v1";
@@ -155,7 +157,7 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
           className="max-w-[85%] rounded-2xl px-4 py-2.5 border text-[15px] leading-relaxed whitespace-pre-wrap break-words"
           style={{ background: "rgba(193,95,60,0.12)", borderColor: "rgba(193,95,60,0.3)", color: "var(--text-primary)" }}
         >
-          {msg.content}
+          {textoSemReais(msg.content)}
         </div>
       </div>
     );
@@ -184,6 +186,7 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function MaestroPage() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { config: automacaoConfig, nivelMaximo } = useAutomacao();
 
@@ -609,7 +612,7 @@ export default function MaestroPage() {
                           className="flex-1 min-w-0 text-left px-4 py-2.5 text-xs"
                         >
                           <div className="truncate" style={{ color: active ? "var(--text-primary)" : "var(--text-muted)" }}>
-                            {c.titulo || "Conversa"}
+                            {textoSemReais(c.titulo) || "Conversa"}
                           </div>
                           {c.criado_em && (
                             <div className="text-[10px] mt-0.5" style={{ color: "var(--text-faint)" }}>
@@ -709,6 +712,7 @@ export default function MaestroPage() {
             <span className="hidden sm:inline text-sm font-medium" style={{ color: "var(--text-primary)" }}>Maestro</span>
             <SeletorModelo bloqueado={streaming} />
           </div>
+          <BotaoValores />
 
           {/* Automação badge */}
           <div

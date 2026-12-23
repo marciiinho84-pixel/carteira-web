@@ -8,6 +8,7 @@ import {
   type ISeriesApi,
   type Time,
 } from "lightweight-charts";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Ponto {
   time: string;
@@ -49,6 +50,7 @@ function LegendItem({ color, label, dashed, dotted }: { color: string; label: st
 }
 
 export default function EvolucaoChart({ total, funcef, gerida, twrGerida, cdi, ibov }: Props) {
+  const ocultos = useValoresOcultos(); // redesenha quando o olho muda
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -83,12 +85,12 @@ export default function EvolucaoChart({ total, funcef, gerida, twrGerida, cdi, i
     const totalFmt = {
       type: "custom" as const,
       minMove: 1,
-      formatter: (v: number) => "R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + "M",
+      formatter: (v: number) => mascarar("R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + "M"),
     };
     const geridaFmt = {
       type: "custom" as const,
       minMove: 1,
-      formatter: (v: number) => "R$ " + (v / 1000).toFixed(0) + "k",
+      formatter: (v: number) => mascarar("R$ " + (v / 1000).toFixed(0) + "k"),
     };
 
     const totalArea = chartTop.addAreaSeries({
@@ -183,7 +185,7 @@ export default function EvolucaoChart({ total, funcef, gerida, twrGerida, cdi, i
       chartTop.remove();
       chartBot.remove();
     };
-  }, [total, funcef, gerida, twrGerida, cdi, ibov]);
+  }, [total, funcef, gerida, twrGerida, cdi, ibov, ocultos]);
 
   return (
     <div ref={wrapperRef}>

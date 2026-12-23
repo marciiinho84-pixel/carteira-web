@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken, salaDeComando, type Meta } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface MetaOut {
   patrimonio_atual: number;
@@ -18,7 +19,7 @@ interface MetaOut {
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 }));
 }
 
 function pct(n: number | null | undefined, d = 2): string {
@@ -117,6 +118,7 @@ function GraficoProjecao({
 }
 
 export default function MetaPage() {
+  const ocultos = useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const firstLoad = useRef(true);
@@ -183,7 +185,7 @@ export default function MetaPage() {
           className="text-2xl font-semibold"
           style={{ color: "var(--text-primary)", fontFamily: "var(--font-source-serif)" }}
         >
-          Meta R$ 3 Milhões
+          {ocultos ? "Meta" : "Meta R$ 3 Milhões"}
         </h1>
 
         {loading && <div className="animate-pulse h-64 rounded-xl" style={{ background: "var(--bg-card)" }} />}
@@ -301,8 +303,8 @@ export default function MetaPage() {
                   style={{ accentColor: "var(--accent)" }}
                 />
                 <div className="flex justify-between text-[10px]" style={{ color: "var(--text-faint)" }}>
-                  <span>R$ 0</span>
-                  <span>R$ 20.000</span>
+                  <span>{mascarar("R$ 0")}</span>
+                  <span>{mascarar("R$ 20.000")}</span>
                 </div>
               </div>
 

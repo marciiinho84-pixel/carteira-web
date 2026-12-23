@@ -8,6 +8,7 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
+import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "https://minhacarteira.duckdns.org/api/v1";
@@ -19,7 +20,7 @@ function getToken(): string | null {
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 function pct(n: number | null | undefined): string {
@@ -203,6 +204,7 @@ function CotacaoAtual({ ticker, refreshKey }: { ticker: string; refreshKey: numb
 }
 
 export default function DetalheAtivo() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const params = useParams<{ ticker: string }>();
   const ticker = (params?.ticker ?? "").toUpperCase();
   const router = useRouter();
@@ -319,7 +321,7 @@ export default function DetalheAtivo() {
                     <div className="text-right">
                       <p className="text-[10px] uppercase" style={{ color: "var(--text-faint)" }}>Preço Atual</p>
                       <p className="text-lg font-bold" style={{ color: "var(--text-primary)", fontFamily: "var(--font-plex-mono)" }}>
-                        {pos.preco_atual != null ? fmt2(pos.preco_atual) : "—"}
+                        {pos.preco_atual != null ? mascarar(fmt2(pos.preco_atual)) : "—"}
                       </p>
                     </div>
                     <div className="text-right">
@@ -411,10 +413,10 @@ export default function DetalheAtivo() {
                         <span className="text-xs" style={{ color: "var(--text-faint)" }}>({t.status})</span>
                       </div>
                       {t.racional && (
-                        <p className="text-xs line-clamp-2" style={{ color: "var(--text-body)" }}>{t.racional}</p>
+                        <p className="text-xs line-clamp-2" style={{ color: "var(--text-body)" }}>{textoSemReais(t.racional)}</p>
                       )}
                       {t.criterio_invalidacao && (
-                        <p className="text-[10px] mt-1" style={{ color: "var(--warning)" }}>⚠ {t.criterio_invalidacao.slice(0, 80)}{t.criterio_invalidacao.length > 80 ? "…" : ""}</p>
+                        <p className="text-[10px] mt-1" style={{ color: "var(--warning)" }}>⚠ {textoSemReais(t.criterio_invalidacao.slice(0, 80))}{t.criterio_invalidacao.length > 80 ? "…" : ""}</p>
                       )}
                     </Link>
                   ))}

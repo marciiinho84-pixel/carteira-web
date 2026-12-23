@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { treemapLayout } from "./treemapUtils";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 export interface AtivoSetor {
   ticker: string;
@@ -21,12 +22,13 @@ const PALETA_HEX = ["#C15F3C", "#4A7C59", "#6C63C4", "#C9862B", "#A64E2E", "#7A7
 const HEADER_H = 22;
 
 function brlCompact(v: number): string {
-  if (v >= 1_000_000) return "R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + "M";
-  if (v >= 1000) return "R$ " + (v / 1000).toFixed(1).replace(".", ",") + "k";
-  return "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (v >= 1_000_000) return mascarar("R$ " + (v / 1_000_000).toFixed(2).replace(".", ",") + "M");
+  if (v >= 1000) return mascarar("R$ " + (v / 1000).toFixed(1).replace(".", ",") + "k");
+  return mascarar("R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 export default function TreemapSetorial({ setores }: { setores: SetorDetalhado[] }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [hover, setHover] = useState<{ setor: string; ticker: string } | null>(null);
   const W = 900;
   const H = 420;

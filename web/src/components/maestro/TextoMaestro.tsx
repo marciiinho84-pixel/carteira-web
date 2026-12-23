@@ -3,6 +3,7 @@
 import { memo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 // A resposta do Maestro vem em Markdown. HTML embutido no texto não é
 // interpretado (padrão do react-markdown), e só links http(s) funcionam.
@@ -20,9 +21,10 @@ const PARTES: Components = {
 const PLUGINS: Options["remarkPlugins"] = [[remarkGfm, { singleTilde: false }]];
 
 function TextoMaestro({ texto }: { texto: string }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   return (
     <div className="texto-maestro">
-      <ReactMarkdown remarkPlugins={PLUGINS} components={PARTES}>{texto}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={PLUGINS} components={PARTES}>{textoSemReais(texto)}</ReactMarkdown>
     </div>
   );
 }

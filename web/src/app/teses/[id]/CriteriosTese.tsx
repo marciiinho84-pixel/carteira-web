@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 type Situacao = "OK" | "ATENCAO" | "ACIONADO" | "SEM_DADO" | "MANUAL";
 
@@ -100,6 +101,7 @@ function RegraSwing({ s }: { s: Swing }) {
 }
 
 export default function CriteriosTese({ teseId, ticker }: { teseId: number; ticker: string }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [criterios, setCriterios] = useState<Criterio[] | null>(null);
   const [indicadores, setIndicadores] = useState<Indicador[]>([]);
   const [swing, setSwing] = useState<Swing | null>(null);
@@ -162,7 +164,7 @@ export default function CriteriosTese({ teseId, ticker }: { teseId: number; tick
     return (
       <li key={c.id} className="rounded-lg border p-3 space-y-1.5" style={{ borderColor: "var(--border-soft)", background: "var(--bg-app)" }}>
         <div className="flex items-start justify-between gap-x-3 gap-y-0.5 flex-wrap">
-          <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>{c.descricao}</p>
+          <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>{textoSemReais(c.descricao)}</p>
           <span className="text-xs font-bold whitespace-nowrap" style={{ color: s.cor }}>● {s.rotulo}</span>
         </div>
         {c.indicador && (

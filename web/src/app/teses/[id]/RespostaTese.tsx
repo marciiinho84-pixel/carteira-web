@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 type Resposta = "MANTER" | "AJUSTAR" | "ENCERRAR" | "ADIAR";
 
@@ -35,6 +36,7 @@ function amanha(): string {
 export default function RespostaTese({ teseId, ativa, onEncerrada }: {
   teseId: number; ativa: boolean; onEncerrada: (licao: string) => void;
 }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const [chamadas, setChamadas] = useState<Chamada[]>([]);
   const [escolha, setEscolha] = useState<Resposta | null>(null);
   const [texto, setTexto] = useState("");
@@ -92,14 +94,14 @@ export default function RespostaTese({ teseId, ativa, onEncerrada }: {
         <ul className="space-y-1">
           {abertas.map((c) => (
             <li key={c.id} className="text-sm" style={{ color: "var(--text-body)" }}>
-              {c.motivo} <span className="text-xs" style={{ color: "var(--text-faint)" }}>({dia(c.aberta_em)})</span>
+              {textoSemReais(c.motivo)} <span className="text-xs" style={{ color: "var(--text-faint)" }}>({dia(c.aberta_em)})</span>
             </li>
           ))}
         </ul>
       )}
       {ativa && adiadas.map((c) => (
         <p key={c.id} className="text-xs" style={{ color: "var(--text-muted)" }}>
-          Adiada até {c.adiada_ate && dia(c.adiada_ate)}: {c.comentario || c.motivo}
+          Adiada até {c.adiada_ate && dia(c.adiada_ate)}: {textoSemReais(c.comentario || c.motivo)}
         </p>
       ))}
 
@@ -158,8 +160,8 @@ export default function RespostaTese({ teseId, ativa, onEncerrada }: {
           <ul className="mt-1 space-y-1.5">
             {respondidas.map((c) => (
               <li key={c.id} className="text-xs" style={{ color: "var(--text-muted)" }}>
-                <strong>{c.resposta && OPCOES[c.resposta].feito}</strong> em {c.respondida_em && dia(c.respondida_em)} · {c.motivo}
-                {c.comentario && <span className="block" style={{ color: "var(--text-body)" }}>{c.comentario}</span>}
+                <strong>{c.resposta && OPCOES[c.resposta].feito}</strong> em {c.respondida_em && dia(c.respondida_em)} · {textoSemReais(c.motivo)}
+                {c.comentario && <span className="block" style={{ color: "var(--text-body)" }}>{textoSemReais(c.comentario)}</span>}
               </li>
             ))}
           </ul>

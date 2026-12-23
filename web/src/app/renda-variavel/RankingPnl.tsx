@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Item {
   ticker: string;
@@ -10,11 +11,12 @@ interface Item {
 
 function brl(v: number): string {
   const abs = Math.abs(v);
-  const s = "R$ " + abs.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const s = mascarar("R$ " + abs.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   return (v < 0 ? "-" : "+") + s;
 }
 
 export default function RankingPnl({ posicoes, topN = 5 }: { posicoes: Item[]; topN?: number }) {
+  useValoresOcultos(); // redesenha quando o olho muda
   const ordenado = [...posicoes].sort((a, b) => a.pl_total_pct - b.pl_total_pct);
   const n = Math.min(topN, Math.floor(posicoes.length / 2) || 1);
   const losers = ordenado.slice(0, n);

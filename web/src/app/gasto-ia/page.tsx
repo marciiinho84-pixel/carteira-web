@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
 import { clearToken, gastoIA, nomeMes, reais, COR_SITUACAO_GASTO, type GastoIA } from "@/lib/api";
+import { useValoresOcultos } from "@/lib/valores";
 
 const card = {
   borderColor: "var(--border)",
@@ -20,6 +21,7 @@ const SITUACAO = {
 };
 
 export default function GastoIAPage() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const [dados, setDados] = useState<GastoIA | null>(null);
   const [erro, setErro] = useState<string | null>(null);

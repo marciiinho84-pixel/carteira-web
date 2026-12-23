@@ -8,6 +8,7 @@ import Nav from "@/components/Nav";
 import ActionBar from "@/components/ActionBar";
 import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
+import { mascarar, useValoresOcultos } from "@/lib/valores";
 
 interface Posicao {
   ticker: string;
@@ -38,7 +39,7 @@ const BLOCO_LABEL: Record<string, string> = {
 
 function brl(n: number | null | undefined): string {
   if (n == null) return "—";
-  return "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return mascarar("R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 function pct(n: number | null | undefined): string {
@@ -106,6 +107,7 @@ function togglePill(set: Set<string>, v: string): Set<string> {
 }
 
 export default function Posicoes() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const firstLoad = useRef(true);
@@ -509,7 +511,7 @@ export default function Posicoes() {
                             <td className="px-4 py-2.5 text-right text-sm" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{fmt2(p.qtd)}</td>
                             <td className="px-4 py-2.5 text-right text-sm" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{brl(p.custo_medio)}</td>
                             <td className="px-4 py-2.5 text-right text-sm" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{brl(p.custo_total)}</td>
-                            <td className="px-4 py-2.5 text-right text-sm" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{fmt2(p.preco_atual)}</td>
+                            <td className="px-4 py-2.5 text-right text-sm" style={{ color: "var(--text-body)", fontFamily: "var(--font-plex-mono)" }}>{p.preco_atual == null ? "—" : mascarar(fmt2(p.preco_atual))}</td>
                             <td className="px-4 py-2.5 text-right text-sm" style={{ color: p.var_dia_pct != null ? pnlColor(p.var_dia_pct) : "var(--text-faint)", fontFamily: "var(--font-plex-mono)" }}>
                               {p.var_dia_pct != null ? (
                                 <>

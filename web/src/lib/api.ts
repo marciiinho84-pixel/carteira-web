@@ -1,3 +1,5 @@
+import { mascarar } from "./valores";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://minhacarteira.duckdns.org/api/v1";
 
 function getToken(): string | null {
@@ -148,7 +150,7 @@ export type GastoIA = {
 
 export const gastoIA = () => apiFetch<GastoIA>("/gasto-ia");
 
-export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const reais = (v: number) => mascarar(v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 
 export const nomeMes = (mes: string) =>
   new Date(`${mes}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });

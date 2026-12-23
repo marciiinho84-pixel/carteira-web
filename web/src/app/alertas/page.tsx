@@ -8,6 +8,7 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import { apiFetch, clearToken } from "@/lib/api";
 import { useRefreshSignal } from "@/lib/refresh-context";
+import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "https://minhacarteira.duckdns.org/api/v1";
@@ -47,13 +48,14 @@ function descreveCondicao(a: Alerta): string {
   const alvo = a.ativo ?? "—";
   const v = a.valor_gatilho;
   if (a.tipo === "RSI") return `${alvo} RSI ${a.condicao} ${v ?? ""}`.trim();
-  if (a.tipo === "preco") return `${alvo} preço ${a.condicao} ${v != null ? "R$ " + v : ""}`.trim();
+  if (a.tipo === "preco") return `${alvo} preço ${a.condicao} ${v != null ? mascarar("R$ " + v) : ""}`.trim();
   if (a.tipo === "banda_IPS") return `Bloco ${alvo} ${a.condicao}`;
   if (a.tipo === "invalidacao") return `Tese #${alvo} — ${a.condicao}`;
   return a.condicao;
 }
 
 export default function Alertas() {
+  useValoresOcultos(); // redesenha quando o olho muda
   const router = useRouter();
   const { refreshKey } = useRefreshSignal();
   const [alertas, setAlertas] = useState<Alerta[]>([]);
@@ -207,7 +209,7 @@ export default function Alertas() {
 
                   {/* Condição */}
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate" style={{ color: "var(--text-body)" }}>{descreveCondicao(a)}</p>
+                    <p className="text-sm font-medium truncate" style={{ color: "var(--text-body)" }}>{textoSemReais(descreveCondicao(a))}</p>
                     <p className="text-[10px] mt-0.5" style={{ color: "var(--text-faint)" }}>
                       Criado em {fmtData(a.criado_em)}
                       {disparado && (
