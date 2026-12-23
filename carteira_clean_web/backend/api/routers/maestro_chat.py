@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from carteira_clean_web.backend.api.routers.auth import require_auth
 from carteira_clean_web.backend.db.models import Conversa, Mensagem
 from carteira_clean_web.backend.db.session import get_session
+from carteira_clean_web.backend.engine import gasto_ia
 
 log = logging.getLogger("maestro_chat")
 
@@ -1047,6 +1048,7 @@ async def _stream_chat(request: ChatRequest) -> AsyncIterator[str]:
 
         try:
             response = await loop.run_in_executor(None, _call_api)
+            await loop.run_in_executor(None, gasto_ia.registrar, "maestro", MODEL, response.usage)
         except Exception as exc:
             log.exception("Anthropic API error")
             yield _sse({"type": "TEXT_MESSAGE_START", "messageId": msg_id, "role": "assistant"})

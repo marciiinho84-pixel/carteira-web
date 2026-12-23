@@ -104,6 +104,15 @@ function IconMaestro() {
     </svg>
   );
 }
+function IconGastoIA() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5}>
+      <rect x="2" y="4" width="12" height="9" rx="1.5" />
+      <line x1="2" y1="7" x2="14" y2="7" />
+      <line x1="10" y1="10.5" x2="12" y2="10.5" />
+    </svg>
+  );
+}
 function IconConfig() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5}>
@@ -141,6 +150,7 @@ const LINKS = [
   { href: "/risco", label: "Risco", Icon: IconRisco },
   { href: "/novo-evento", label: "Novo Evento", Icon: IconNovoEvento },
   { href: "/maestro", label: "Maestro", Icon: IconMaestro },
+  { href: "/gasto-ia", label: "Gasto com IA", Icon: IconGastoIA },
   { href: "/configuracoes", label: "Config.", Icon: IconConfig },
 ];
 

@@ -236,6 +236,8 @@ def _enviar_mensagem(client, mensagens_api: list, system: str) -> tuple[str, lis
             "authorization_token": mcp_token,
         }],
     )
+    from carteira_clean_web.backend.engine.gasto_ia import registrar
+    registrar("maestro", MODEL, response.usage)
     texto = "".join(
         b.text for b in response.content
         if getattr(b, "type", "") == "text"

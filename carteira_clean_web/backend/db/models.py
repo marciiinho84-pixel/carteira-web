@@ -978,3 +978,20 @@ class Noticia(Base):
             "publicado_em": self.publicado_em.isoformat() if self.publicado_em else None,
             "coletado_em": self.coletado_em.isoformat() if self.coletado_em else None,
         }
+
+
+class UsoIA(Base):
+    """Uma linha por chamada à API de IA, com o custo já calculado
+    (engine/gasto_ia.py). Base da tela de gasto e do teto mensal."""
+    __tablename__ = "uso_ia"
+
+    id             = Column(Integer, primary_key=True, autoincrement=True)
+    criado_em      = Column(DateTime, nullable=False, default=datetime.utcnow)
+    origem         = Column(Text, nullable=False)
+    modelo         = Column(Text, nullable=False)
+    tokens_entrada = Column(Integer, nullable=False)
+    tokens_saida   = Column(Integer, nullable=False)
+    custo_usd      = Column(Float, nullable=False)
+    custo_brl      = Column(Float, nullable=False)
+
+    __table_args__ = (Index("ix_uso_ia_criado_em", "criado_em"),)

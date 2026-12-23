@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AutomacaoSettings from "@/components/maestro/AutomacaoSettings";
 import { useAutomacao } from "@/lib/automacao";
+import { gastoIA, reais, COR_SITUACAO_GASTO, type GastoIA } from "@/lib/api";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? "https://minhacarteira.duckdns.org/api/v1";
@@ -189,6 +190,11 @@ export default function MaestroPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [gasto, setGasto] = useState<GastoIA | null>(null);
+  // relê ao abrir e ao fim de cada resposta, que é quando o gasto muda
+  useEffect(() => {
+    if (!streaming) gastoIA().then(setGasto).catch(() => setGasto(null));
+  }, [streaming]);
   const [showSettings, setShowSettings] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<number | null>(null);
@@ -627,6 +633,11 @@ export default function MaestroPage() {
               <span>⚙</span>
               Automação
             </button>
+            {gasto && (
+              <Link href="/gasto-ia" className="block text-xs hover:underline" style={{ color: COR_SITUACAO_GASTO[gasto.situacao] }}>
+                IA este mês: {reais(gasto.total_mes)} de {reais(gasto.teto)}
+              </Link>
+            )}
             <Link
               href="/sala-de-comando"
               className="block text-xs transition-colors"
@@ -697,6 +708,16 @@ export default function MaestroPage() {
             </button>
           )}
         </header>
+        {gasto?.situacao === "ACIMA" && (
+          <Link
+            href="/gasto-ia"
+            className="block px-4 py-2 text-xs border-b"
+            style={{ borderColor: "rgba(180,68,44,0.3)", background: "rgba(180,68,44,0.08)", color: "var(--negative)" }}
+          >
+            O gasto com IA passou do teto do mês ({reais(gasto.total_mes)} de {reais(gasto.teto)}). O Maestro continua
+            respondendo, e cada pergunta aumenta o gasto.
+          </Link>
+        )}
 
         {/* Settings panel */}
         {showSettings && (

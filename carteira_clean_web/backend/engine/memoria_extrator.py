@@ -15,6 +15,8 @@ from pathlib import Path
 
 import requests
 
+from .gasto_ia import registrar
+
 log = logging.getLogger("engine.memoria")
 
 API_BASE = "http://localhost:8000/api/v1"
@@ -131,6 +133,7 @@ def _chamar_haiku(api_key: str, mensagens_texto: str) -> list[dict]:
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": mensagens_texto}],
         )
+        registrar("memoria", MODEL_EXTRATOR, resp.usage)
         texto = ""
         for block in resp.content:
             if hasattr(block, "text"):
@@ -269,6 +272,7 @@ def _chamar_haiku_resumo(api_key: str, conteudo: str) -> str | None:
             system=SYSTEM_SUMARIZADOR,
             messages=[{"role": "user", "content": conteudo}],
         )
+        registrar("memoria", MODEL_EXTRATOR, resp.usage)
         return "".join(b.text for b in resp.content if hasattr(b, "text")).strip()
     except Exception as e:
         log.warning(f"Sumarizador: erro Haiku: {e}")

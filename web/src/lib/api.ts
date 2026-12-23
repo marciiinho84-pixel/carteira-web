@@ -134,6 +134,29 @@ export type SalaDeComandoData = {
   meta: Meta;
 };
 
+export type GastoIA = {
+  teto: number;
+  mes_atual: string;
+  total_mes: number;
+  pct_teto: number;
+  situacao: "OK" | "ATENCAO" | "ACIMA";
+  desde: string | null;
+  meses: { mes: string; total: number; chamadas: number; origens: { nome: string; total: number }[] }[];
+};
+
+export const gastoIA = () => apiFetch<GastoIA>("/gasto-ia");
+
+export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+export const nomeMes = (mes: string) =>
+  new Date(`${mes}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+
+export const COR_SITUACAO_GASTO = {
+  OK: "var(--positive)",
+  ATENCAO: "var(--warning)",
+  ACIMA: "var(--negative)",
+} as const;
+
 export const salaDeComando = () =>
   apiFetch<SalaDeComandoData>("/sala-de-comando");
 

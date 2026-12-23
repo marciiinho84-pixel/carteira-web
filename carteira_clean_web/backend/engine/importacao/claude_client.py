@@ -13,6 +13,8 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[4] / ".env")
 
+from ..gasto_ia import registrar  # noqa: E402 — depois do .env, que define o banco
+
 log = logging.getLogger("engine.importacao.claude")
 
 MODELO = "claude-sonnet-4-6"
@@ -105,6 +107,7 @@ def chamar_claude_com_pdf(pdf_bytes: bytes, system_prompt: str, user_prompt: str
             }
         ],
     )
+    registrar("importacao", MODELO, response.usage)  # antes: truncada também é cobrada
     _verificar_truncamento(response)
     texto = response.content[0].text if response.content else ""
     custo = _calcular_custo_usd(response.usage)
@@ -146,6 +149,7 @@ def chamar_claude_com_imagem(image_bytes: bytes, mime_type: str, system_prompt: 
             }
         ],
     )
+    registrar("importacao", MODELO, response.usage)  # antes: truncada também é cobrada
     _verificar_truncamento(response)
     texto = response.content[0].text if response.content else ""
     custo = _calcular_custo_usd(response.usage)
@@ -181,6 +185,7 @@ def chamar_claude_com_texto(texto_documento: str, system_prompt: str, user_promp
             }
         ],
     )
+    registrar("importacao", MODELO, response.usage)  # antes: truncada também é cobrada
     _verificar_truncamento(response)
     texto = response.content[0].text if response.content else ""
     custo = _calcular_custo_usd(response.usage)
