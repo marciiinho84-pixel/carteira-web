@@ -106,6 +106,7 @@ jobs:
         env:
           BRAVE_KEY: ${{ secrets.BRAVE_API_KEY }}
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SEC_CONTATO: ${{ secrets.SEC_CONTATO }}
         run: |
           gcloud compute ssh carteira-clean \
             --zone=us-central1-a \
@@ -128,6 +129,18 @@ jobs:
                 CHAVE=\$(cat) && \
                 sudo sed -i '/^GEMINI_API_KEY=/d' \$ENV_FILE && \
                 echo \"GEMINI_API_KEY=\$CHAVE\" | sudo tee -a \$ENV_FILE > /dev/null"
+          fi
+
+          # contato exigido pela SEC para baixar o texto dos documentos
+          if [ -n "$SEC_CONTATO" ]; then
+            printf '%s' "$SEC_CONTATO" | gcloud compute ssh carteira-clean \
+              --zone=us-central1-a \
+              --tunnel-through-iap \
+              --quiet \
+              --command="ENV_FILE=/home/marciiinho84/carteira-web/.env && \
+                CONTATO=\$(cat) && \
+                sudo sed -i '/^SEC_CONTATO=/d' \$ENV_FILE && \
+                echo \"SEC_CONTATO=\$CONTATO\" | sudo tee -a \$ENV_FILE > /dev/null"
           fi
 
       # Tudo que pode falhar (baixar, backup) vem antes de trocar os containers.

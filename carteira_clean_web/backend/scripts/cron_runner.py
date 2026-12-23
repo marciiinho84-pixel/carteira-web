@@ -11,7 +11,7 @@ Uso:
         Roda 1 job manualmente e sai — usado no backfill inicial e em debug.
         Jobs: cotacoes, proventos, taxonomia, fundamentos_peers, eventos_ipe, noticias,
               documentos_rad, avisos_rsi, indicadores_cvm, criterios_teses,
-              vigia, vigia_noticias
+              documentos_sec, vigia, vigia_noticias
 
 Agenda (todos os horários em UTC):
     cotacoes           21:30 diário
@@ -25,6 +25,7 @@ Agenda (todos os horários em UTC):
     observacoes_feed   12:30 diário (pré-abertura B3, pregão abre 13:00 UTC)
     documentos_rad     a cada 15 min, dias úteis, 11:00–02:45
     avisos_rsi         a cada 30 min, dias úteis, 13:20–21:50
+    documentos_sec     a cada 30 min, nas mesmas horas (BDRs)
     vigia              5 min depois de cada documentos_rad
     vigia_noticias     22:50, dias úteis (depois da coleta de notícias)
 """
@@ -165,6 +166,21 @@ def job_documentos_rad():
         rodar_varredura_documentos(db)
 
 
+def job_documentos_sec():
+    """Documentos dos BDRs entregues à SEC → Sala de Comando."""
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine.documentos_sec import coletar
+    from carteira_clean_web.backend.engine.varredura_feed import rodar_varredura_documentos
+
+    try:
+        coletar(_tickers_carteira())
+    except Exception:
+        log.exception("documentos_sec: falha na coleta; tento na próxima rodada")
+        return
+    with get_session() as db:
+        rodar_varredura_documentos(db)
+
+
 def job_indicadores_cvm():
     """Indicadores trimestrais pelos balanços da CVM → critérios das teses."""
     from carteira_clean_web.backend.engine.teses_criterios import coletar_indicadores
@@ -242,6 +258,7 @@ _JOBS = {
     "avisos_rsi": job_avisos_rsi,
     "indicadores_cvm": job_indicadores_cvm,
     "criterios_teses": job_criterios_teses,
+    "documentos_sec": job_documentos_sec,
     "vigia": job_vigia,
     "vigia_noticias": job_vigia_noticias,
 }
@@ -270,6 +287,8 @@ def serve():
     for ident, horas, dias in (("dia", "11-23", "mon-fri"), ("noite", "0-2", "tue-sat")):
         sched.add_job(job_documentos_rad, CronTrigger(day_of_week=dias, hour=horas, minute="*/15"),
                       id=f"documentos_rad_{ident}", misfire_grace_time=600)
+        sched.add_job(job_documentos_sec, CronTrigger(day_of_week=dias, hour=horas, minute="2,32"),
+                      id=f"documentos_sec_{ident}", misfire_grace_time=600)
         sched.add_job(job_vigia, CronTrigger(day_of_week=dias, hour=horas, minute="5-59/15"),
                       id=f"vigia_{ident}", misfire_grace_time=600)
     sched.add_job(job_vigia_noticias, CronTrigger(day_of_week="mon-fri", hour=22, minute=50),

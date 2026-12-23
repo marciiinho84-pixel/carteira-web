@@ -178,7 +178,7 @@ const CATEGORIA_META: Record<CategoriaObservacao, { label: string; color: string
   FUNDAMENTALISTA: { label: "📊 Fundamentalista", color: "var(--accent-strong)", bg: "rgba(193,95,60,0.12)",   border: "rgba(193,95,60,0.3)" },
   NOTICIA:         { label: "📰 Notícia",         color: "var(--purple-accent)", bg: "rgba(108,99,196,0.12)",  border: "rgba(108,99,196,0.3)" },
   MACRO:           { label: "🌍 Macro",           color: "var(--accent-strong)", bg: "rgba(193,95,60,0.12)",   border: "rgba(193,95,60,0.3)" },
-  DOCUMENTO:       { label: "📄 Documento CVM",   color: "var(--purple-accent)", bg: "rgba(108,99,196,0.12)",  border: "rgba(108,99,196,0.3)" },
+  DOCUMENTO:       { label: "📄 Documento",   color: "var(--purple-accent)", bg: "rgba(108,99,196,0.12)",  border: "rgba(108,99,196,0.3)" },
   RSI:             { label: "🎯 RSI",             color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
   ALVO:            { label: "🎯 Preço-alvo",      color: "var(--warning)",       bg: "rgba(201,134,43,0.12)",  border: "rgba(201,134,43,0.3)" },
 };

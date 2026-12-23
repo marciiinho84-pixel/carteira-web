@@ -182,7 +182,7 @@ def test_resposta_incompleta_nunca_vira_conclusao_mas_o_gasto_conta(monkeypatch,
     ("Assembleia", "AGE", "Mapa sintético", False), ("Calendário de Eventos Corporativos", None, None, False),
 ])
 def test_filtro_sem_ia(cat, tipo, assunto, ok):
-    assert vg._interessa(SimpleNamespace(categoria=cat, tipo=tipo, assunto=assunto)) is ok
+    assert vg._interessa(SimpleNamespace(fonte="rad", categoria=cat, tipo=tipo, assunto=assunto)) is ok
 
 
 def _rodar_docs(db, ia=None):

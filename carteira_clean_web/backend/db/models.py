@@ -760,10 +760,11 @@ class EmpresaCVM(Base):
 
 
 class DocumentoCVM(Base):
-    """Documento entregue à CVM por empresa da carteira ou da watchlist.
+    """Documento entregue à CVM ou, no caso dos BDRs, à SEC, por empresa da
+    carteira, da watchlist ou com tese.
 
     `entregue_em` está no horário de Brasília (como a CVM publica).
-    fonte: 'rad' (consulta em minutos) ou 'ipe' (arquivo semanal, plano B —
+    fonte: 'sec', 'rad' (consulta em minutos) ou 'ipe' (arquivo semanal, plano B —
     nesse caso sem hora, gravada como 00:00).
     """
     __tablename__ = "documentos_cvm"
@@ -784,7 +785,7 @@ class DocumentoCVM(Base):
 
     __table_args__ = (
         UniqueConstraint("ticker", "protocolo", "versao", name="uq_documentos_cvm_doc"),
-        CheckConstraint("fonte IN ('rad','ipe')", name="ck_documentos_cvm_fonte"),
+        CheckConstraint("fonte IN ('rad','ipe','sec')", name="ck_documentos_cvm_fonte"),
         Index("ix_documentos_cvm_ticker_entrega", "ticker", "entregue_em"),
     )
 

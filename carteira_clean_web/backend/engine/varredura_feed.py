@@ -348,6 +348,7 @@ def _varrer_macro(db: Session) -> int:
 _DOCS_AVISAM = (
     "Fato Relevante", "Comunicado ao Mercado", "Aviso aos Acionistas",
     "Dados Econômico-Financeiros", "Comunicação sobre Transação", "ITR", "DFP",
+    "Comunicado à SEC", "Balanço na SEC",
 )
 _DOCS_IGNORAR = ("Agente Fiduciário",)
 _JANELA_DOC_COLETA_DIAS = 3
@@ -398,7 +399,7 @@ def _varrer_documentos(db: Session, tickers: set[str]) -> int:
         versao = f", versão {d.versao}" if d.versao > 1 else ""
         _emitir(
             db, "DOCUMENTO",
-            f"{d.ticker}: {d.categoria}" + (f" — {titulo}" if titulo else "") + f" (entregue à CVM em {hora}{versao})",
+            f"{d.ticker}: {d.categoria}" + (f" — {titulo}" if titulo else "") + f" (entregue {'à SEC' if d.fonte == 'sec' else 'à CVM'} em {hora}{versao})",
             ativo=d.ticker, referencia_id=d.id,
             fundamentos={"categoria": d.categoria, "tipo": d.tipo, "assunto": d.assunto,
                          "entregue_em": d.entregue_em, "url": d.url, "protocolo": d.protocolo},
