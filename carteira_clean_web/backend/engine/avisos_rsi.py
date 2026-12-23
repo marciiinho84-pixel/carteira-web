@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from .avisos_queda import varrer_quedas
 from .ingestao_utils import get_logger
 from .tecnico import _macd, _rsi
 from ..db.models import Fundamento, IndicadorCVM, Tese, VarreduraEstado, WatchlistItem
@@ -48,7 +49,8 @@ _BRT = ZoneInfo("America/Sao_Paulo")
 
 def _baixar_fechamentos(tickers: list[str]) -> dict[str, dict]:
     """{ticker: {"closes": [...], "preco": último preço do próprio ativo,
-    "data": data do último candle, "via": fundo original ou None}}"""
+    "anterior": fechamento do pregão anterior, "data": data do último candle,
+    "via": fundo original ou None}}"""
     import yfinance as yf
 
     originais = {t: _FUNDO_ORIGINAL[t] for t in tickers if t in _FUNDO_ORIGINAL}
@@ -73,6 +75,7 @@ def _baixar_fechamentos(tickers: list[str]) -> dict[str, dict]:
             continue
         out[t] = {
             "closes": [float(v) for v in serie], "preco": float(propria.iloc[-1]),
+            "anterior": float(propria.iloc[-2]) if len(propria) > 1 else None,
             "data": propria.index[-1].date(), "via": via,
         }
     return out
@@ -200,10 +203,11 @@ def varrer_rsi(db: Session, posicoes: dict, emitir, agora: datetime | None = Non
     # tese de swing sem posição ainda: acompanha para mostrar o ponto de entrada
     teses = {t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA", Tese.bloco_ips == "SWING_TRADE")}
     tickers = sorted(set(posicoes) | set(watch) | teses)
-    n = {"RSI": 0, "ALVO": 0}
+    n = {"RSI": 0, "ALVO": 0, "QUEDA": 0}
     if not tickers:
         return n
     dados = _baixar_fechamentos(tickers)
+    n["QUEDA"] = varrer_quedas(db, posicoes, dados, emitir, agora)
 
     for t in tickers:
         d = dados.get(t)

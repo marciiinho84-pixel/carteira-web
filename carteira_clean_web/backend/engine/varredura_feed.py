@@ -33,6 +33,7 @@ Varredura rápida (`rodar_varredura_documentos` / `rodar_varredura_rsi`), vária
 vezes por dia, separada das 7 categorias acima:
   DOCUMENTO        — documentos_cvm, documento novo de carteira ou watchlist
   RSI / ALVO       — avisos_rsi, cruzamento de 30/70 e preço-alvo da watchlist
+  ALERTA           — avisos_queda, queda forte no dia ou desde a compra
 """
 from __future__ import annotations
 

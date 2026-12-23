@@ -171,7 +171,7 @@ def job_criterios_teses():
 
 
 def job_avisos_rsi():
-    """Avisos de RSI 30/70 e de preço-alvo da watchlist → Sala de Comando."""
+    """Avisos de RSI 30/70, de queda e de preço-alvo da watchlist → Sala de Comando."""
     from carteira_clean_web.backend.db.session import get_session
     from carteira_clean_web.backend.engine.varredura_feed import rodar_varredura_rsi
 
