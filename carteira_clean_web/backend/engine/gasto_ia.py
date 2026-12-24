@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from ..db import session as _sessao
-from ..db.models import MacroIndicador, ObservacaoFeed, UsoIA
+from ..db.models import MacroIndicador, ObservacaoFeed, UsoIA, VarreduraEstado
 
 log = logging.getLogger("gasto_ia")
 
@@ -115,6 +115,30 @@ def _avisar(db: Session, antes: float, depois: float) -> None:
                 conteudo=f"Gasto com IA no mês: {_reais(depois)} de {_reais(TETO_MENSAL_BRL)}, {texto}.",
             ))
             return  # uma chamada que cruza os dois limites gera só o aviso maior
+
+
+def falta_credito(erro: Exception) -> bool:
+    """A Anthropic recusa com um erro 400 comum quando o saldo acaba; só o texto
+    diferencia de um pedido malformado."""
+    return "credit balance" in str(erro).lower()
+
+
+def avisar_credito(db: Session, falta: bool) -> None:
+    """Um aviso quando o saldo acaba; volta a valer depois que a IA responde."""
+    e = db.query(VarreduraEstado).filter_by(categoria="ALERTA", chave="credito_ia").first()
+    if e is None:
+        e = VarreduraEstado(categoria="ALERTA", chave="credito_ia", valor="ok", atualizado_em=datetime.utcnow())
+        db.add(e)
+    if falta and e.valor == "ok":
+        db.add(ObservacaoFeed(
+            categoria="ALERTA", criado_em=datetime.utcnow(),
+            conteudo="O crédito da conta da Anthropic acabou. O Vigia, o radar e o Maestro param até você recarregar em "
+                     "console.anthropic.com. Os documentos que chegarem ficam na fila.",
+        ))
+    novo = "falta" if falta else "ok"
+    if e.valor != novo:
+        e.valor, e.atualizado_em = novo, datetime.utcnow()
+    db.commit()
 
 
 def registrar(origem: str, modelo: str, usage) -> None:

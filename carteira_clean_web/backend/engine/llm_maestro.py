@@ -20,7 +20,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from ..db.models import VarreduraEstado
-from .gasto_ia import custo_estimado_brl
+from .gasto_ia import custo_estimado_brl, falta_credito
 
 MODELO_PADRAO = "claude-opus-4-8"
 
@@ -121,6 +121,8 @@ class ConversaClaude:
         try:
             r = self._cliente.messages.create(messages=self._com_marca(), **self._base)
         except self._erros.APIStatusError as e:
+            if falta_credito(e):
+                raise ErroLLM("O crédito da conta da Anthropic acabou. Recarregue em console.anthropic.com ou troque para um modelo do Google.") from e
             raise ErroLLM(_erro_http("Anthropic", e.status_code)) from e
         except self._erros.APIConnectionError as e:
             raise ErroLLM("A Anthropic não respondeu. Tente de novo em instantes.") from e

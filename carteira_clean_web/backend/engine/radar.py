@@ -339,7 +339,7 @@ def atualizar_placar(db: Session, agora: datetime) -> int:
 
 
 def rodar(db: Session, emitir, agora: datetime | None = None, perguntar=None) -> dict:
-    from .vigia import FalhaIA
+    from .vigia import FalhaIA, SemCredito
 
     agora = agora or datetime.utcnow()
     with registrar_job_run(JOB) as job:
@@ -365,6 +365,9 @@ def rodar(db: Session, emitir, agora: datetime | None = None, perguntar=None) ->
                 break
             try:
                 chega, detalhe = contestar(c, perguntar)
+            except SemCredito:
+                gasto_ia.avisar_credito(db, True)
+                break
             except FalhaIA as e:
                 log.warning(f"radar: {c['ticker']}: {e}")
                 continue

@@ -283,3 +283,47 @@ def test_api_mostra_leituras_e_dispensa_pergunta(db):
     pid = r["perguntas"][0]["id"]
     assert api.post(f"/teses/perguntas/{pid}/dispensar").json()["estado"] == "DISPENSADA"
     assert api.post("/teses/perguntas/999/dispensar").status_code == 404 and api.get("/teses/99/investigacoes").status_code == 404
+
+
+# ─── Saldo da conta ─────────────────────────────────────────────────────────
+
+def _erro_400(texto):
+    import anthropic
+    import httpx
+    resp = httpx.Response(400, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+    return anthropic.BadRequestError(texto, response=resp, body=None)
+
+
+@pytest.mark.parametrize("texto,classe", [("Your credit balance is too low to access the API", vg.SemCredito), ("messages: invalid", vg.FalhaIA)])
+def test_distingue_saldo_de_pedido_errado(monkeypatch, texto, classe):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    with patch("anthropic.Anthropic") as cli, pytest.raises(vg.FalhaIA) as e:
+        cli.return_value.messages.create.side_effect = _erro_400(texto)
+        vg._perguntar("m", "s", "c", "vigia")
+    assert type(e.value) is classe
+
+
+def test_sem_credito_avisa_uma_vez_e_o_documento_espera(db):
+    vg._inicio(db)
+    _doc(db, 1); _doc(db, 2)
+    sem = _ia(vg.SemCredito("x"), _l())
+    for _ in range(5):
+        assert _rodar_docs(db, sem)[0] == 0
+    assert len(sem.pedidos) == 5  # uma tentativa por rodada, não uma por documento
+    aviso, = db.query(ObservacaoFeed).all()
+    assert "crédito" in aviso.conteudo and "recarregar" in aviso.conteudo
+    assert _rodar_docs(db)[0] == 2 and {i.resultado for i in db.query(Investigacao)} == {"SEM_EFEITO"}
+    _doc(db, 3); _rodar_docs(db, sem)
+    assert db.query(ObservacaoFeed).count() == 2  # acabou de novo: avisa de novo
+
+
+def test_manchete_sem_credito_para_na_primeira(db):
+    vg._inicio(db)
+    db.add(Tese(ticker="PRIO3", racional="x", data_criacao=date(2026, 1, 1), status="ATIVA"))
+    for t in ("MATD3", "PRIO3"):
+        db.add(Noticia(ticker=t, titulo=f"{t} anuncia algo novo", publicado_em=datetime.utcnow(), coletado_em=datetime.utcnow() + timedelta(seconds=5)))
+    db.commit()
+    sem = _ia(vg.SemCredito("x"), _l())
+    with patch.object(vg.investigar, "__defaults__", (sem,)):
+        vg.rodar_noticias(db, _emitir)
+    assert len(sem.pedidos) == 1

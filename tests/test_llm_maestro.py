@@ -208,3 +208,14 @@ def test_claude_reaproveita_o_texto_repetido_sem_alterar_a_conversa(monkeypatch)
     assert p2["messages"][1]["content"] == [pensou, chamou]        # raciocínio volta intacto
     assert p2["messages"][2]["content"][-1]["cache_control"] == marca
     assert "cache_control" not in str(c._mensagens)
+
+
+def test_maestro_diz_quando_falta_credito(monkeypatch):
+    import anthropic
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    resp = httpx.Response(400, request=httpx.Request("POST", "https://api.anthropic.com"))
+    c = llm.ConversaClaude("claude-opus-5-6", "s", [], [{"role": "user", "content": "oi"}])
+    with patch.object(c, "_cliente") as cli, pytest.raises(llm.ErroLLM) as e:
+        cli.messages.create.side_effect = anthropic.BadRequestError("Your credit balance is too low", response=resp, body=None)
+        c.passo()
+    assert "crédito" in str(e.value) and "console.anthropic.com" in str(e.value)

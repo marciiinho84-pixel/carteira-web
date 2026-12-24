@@ -137,6 +137,10 @@ class FalhaIA(Exception):
     pass
 
 
+class SemCredito(FalhaIA):
+    """Saldo da conta acabou: insistir não adianta e não é culpa do documento."""
+
+
 def _perguntar(modelo: str, sistema: str, conteudo: str, origem: str, esquema: dict = _ESQUEMA) -> dict:
     import os
 
@@ -150,7 +154,9 @@ def _perguntar(modelo: str, sistema: str, conteudo: str, origem: str, esquema: d
             output_config={"effort": "medium", "format": {"type": "json_schema", "schema": esquema}},
         )
     except anthropic.APIError as e:
-        raise FalhaIA(f"{modelo}: {type(e).__name__}") from e
+        if gasto_ia.falta_credito(e):
+            raise SemCredito(f"{modelo}: sem crédito") from e
+        raise FalhaIA(f"{modelo}: {type(e).__name__}: {str(e)[:200]}") from e
     gasto_ia.registrar(origem, modelo, r.usage)
     if r.stop_reason != "end_turn":  # recusa, corte ou formato não cumprido
         raise FalhaIA(f"{modelo}: resposta incompleta ({r.stop_reason})")
@@ -334,11 +340,18 @@ def investigar(db: Session, tese: Tese, m: Material, emitir, perguntar=_pergunta
         # mais que todos os documentos do mês. Documento sempre tem as duas.
         so_vigia = m.so_manchetes and v["efeito"] == "NENHUM"
         c = v if so_vigia else conferir(perguntar(MODELO_CRITICO, _SISTEMA_CRITICO, conteudo, "critico"), m.texto)
+    except SemCredito:
+        # não conta como tentativa: o documento espera a recarga
+        inv.tentativas -= 1
+        inv.resumo = "Falta crédito na conta da Anthropic. Leio assim que você recarregar."
+        gasto_ia.avisar_credito(db, True)
+        raise
     except FalhaIA as e:
         log.warning(f"vigia: {tese.ticker} {m.chave}: {e}")
         inv.resumo = "A análise falhou. " + ("Tento de novo na próxima rodada." if inv.tentativas < MAX_TENTATIVAS else "Desisti após 3 tentativas.")
         db.commit()
         return inv
+    gasto_ia.avisar_credito(db, False)
     inv.resultado = decidir(v, c)
     inv.resumo = _resumo(inv.resultado, v, c)
     inv.detalhe_json = json.dumps(
@@ -422,7 +435,10 @@ def rodar_documentos(db: Session, emitir) -> int:
             i.resumo = "Não consegui abrir o documento na CVM."
             db.commit()
             continue
-        investigar(db, tese, m, emitir)
+        try:
+            investigar(db, tese, m, emitir)
+        except SemCredito:
+            break
         n += 1
         if gasto_ia.teto_atingido(db):
             break
@@ -453,7 +469,10 @@ def rodar_noticias(db: Session, emitir) -> int:
         if not novas:
             continue
         texto = "\n".join(f"- {x.titulo} ({x.fonte or 'fonte não informada'})" for x in novas)
-        investigar(db, tese, Material(hoje, f"{len(novas)} manchete{'s' if len(novas) > 1 else ''} de {datetime.utcnow():%d/%m/%Y}", texto, so_manchetes=True), emitir)
+        try:
+            investigar(db, tese, Material(hoje, f"{len(novas)} manchete{'s' if len(novas) > 1 else ''} de {datetime.utcnow():%d/%m/%Y}", texto, so_manchetes=True), emitir)
+        except SemCredito:
+            break
         n += 1
         if gasto_ia.teto_atingido(db):
             break
