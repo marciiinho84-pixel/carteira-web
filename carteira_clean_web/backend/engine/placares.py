@@ -127,6 +127,9 @@ def _resumo(ciclos: list[dict]) -> dict:
         "dias_perda": round(mean(c["dias"] for c in perdas)) if perdas else None,
         "comparaveis": len(comp), "venceram_indice": sum(c["diferenca"] > 0 for c in comp),
         "diferenca_total": sum(c["diferenca"] for c in comp) if comp else None,
+        # os dois lados da conta, só com o que tem comparação: a diferença é um menos o outro
+        "resultado_comparavel": sum(c["resultado"] for c in comp) if comp else None,
+        "indice_comparavel": sum(c["resultado"] - c["diferenca"] for c in comp) if comp else None,
         "resultado_total": sum(c["resultado"] for c in ciclos),
     }
 

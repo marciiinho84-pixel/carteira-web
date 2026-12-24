@@ -17,6 +17,7 @@ interface Resumo {
   ganho_medio_pct: number | null; perda_media_pct: number | null; ganho_sobre_perda: number | null;
   dias_ganho: number | null; dias_perda: number | null;
   comparaveis: number; venceram_indice: number; diferenca_total: number | null; resultado_total: number;
+  resultado_comparavel: number | null; indice_comparavel: number | null;
 }
 interface Ciclo {
   ticker: string; bloco: string; indice: string; inicio: string; fim: string | null; aberta: boolean; dias: number;
@@ -46,13 +47,27 @@ const cor = (n: number | null) => (n == null ? "var(--text-muted)" : n >= 0 ? "v
 const pct = (n: number | null) => (n == null ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(1).replace(".", ",")}%`);
 const dia = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
 
-function Numero({ nome, valor, detalhe, tom }: { nome: string; valor: string; detalhe?: string; tom?: string }) {
+const nBloco = (b: string) => BLOCO[b] ?? b;
+const comSinal = (n: number) => `${n > 0 ? "+" : ""}${reais(n)}`;
+const contra = (n: number) => (n >= 0 ? "a mais" : "a menos");
+
+function Titulo({ children, nota }: { children: string; nota?: string }) {
   return (
     <div>
-      <p className="text-xs" style={{ color: "var(--text-muted)" }}>{nome}</p>
-      <p className="text-lg font-semibold" style={{ ...mono, color: tom ?? "var(--text-primary)" }}>{valor}</p>
-      {detalhe && <p className="text-xs" style={{ color: "var(--text-muted)" }}>{detalhe}</p>}
+      <h3 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{children}</h3>
+      {nota && <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>{nota}</p>}
     </div>
+  );
+}
+
+function Linha({ nome, detalhe, valor, tom, forte }: { nome: string; detalhe?: string; valor: string; tom?: string; forte?: boolean }) {
+  return (
+    <li className="border-t py-2 flex items-baseline justify-between gap-4 text-sm" style={{ borderColor: "var(--border-soft)" }}>
+      <span className={forte ? "font-semibold" : ""}>
+        {nome}{detalhe && <span className="block text-xs font-normal" style={{ color: "var(--text-muted)" }}>{detalhe}</span>}
+      </span>
+      <span className={`whitespace-nowrap ${forte ? "font-semibold" : ""}`} style={{ ...mono, color: tom ?? "var(--text-primary)" }}>{valor}</span>
+    </li>
   );
 }
 
@@ -74,6 +89,7 @@ export default function PaginaPlacares() {
 
   const d = dados?.decisoes;
   const g = d?.geral;
+  const indices = [...new Set((d?.itens ?? []).map((c) => `${nBloco(c.bloco)} com ${c.indice}`))].sort();
   const comparaveis = d?.itens.filter((c) => c.diferenca != null) ?? [];
   const lista = todos ? d?.itens ?? [] : [...comparaveis.slice(-5).reverse(), ...comparaveis.slice(0, Math.max(0, Math.min(5, comparaveis.length - 5))).reverse()];
 
@@ -87,63 +103,70 @@ export default function PaginaPlacares() {
 
         {dados && (
           <section className="rounded-xl border px-5 py-5 space-y-4" style={cartao}>
-            <div>
-              <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>Suas decisões</h2>
-              <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                Cada ativo contra pôr o mesmo dinheiro, nos mesmos dias, no índice do bloco. Inclui posições abertas e proventos.
-                Só renda variável, sem FUNCEF.
-              </p>
-            </div>
+            <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>Suas decisões</h2>
             {!d || !g || g.total === 0 ? (
               <p className="text-sm" style={{ color: "var(--text-muted)" }}>Ainda não há decisões para medir. Se a carteira está vazia, clique em Recalcular.</p>
             ) : (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <Numero nome="Venceram o índice" valor={`${g.venceram_indice} de ${g.comparaveis}`}
-                    detalhe={g.diferenca_total == null ? undefined : `${reais(g.diferenca_total)} contra o índice`} tom={cor(g.diferenca_total)} />
-                  <Numero nome="Com ganho" valor={`${g.com_ganho} de ${g.total}`} detalhe={`${d.abertas.total} abertas, ${d.encerradas.total} encerradas`} />
-                  <Numero nome="Ganho médio" valor={pct(g.ganho_medio_pct)} detalhe={g.dias_ganho == null ? undefined : `${g.dias_ganho} dias em média`} tom={cor(g.ganho_medio_pct)} />
-                  <Numero nome="Perda média" valor={pct(g.perda_media_pct)} detalhe={g.dias_perda == null ? undefined : `${g.dias_perda} dias em média`} tom={cor(g.perda_media_pct)} />
+                {g.diferenca_total != null && g.resultado_comparavel != null && g.indice_comparavel != null && (
+                  <div>
+                    <p className="text-sm" style={{ color: "var(--text-muted)" }}>Escolher os ativos rendeu mais do que investir no índice?</p>
+                    <p className="text-xl font-semibold mt-1" style={{ color: "var(--text-primary)", fontFamily: "var(--font-source-serif)" }}>
+                      {g.diferenca_total >= 0 ? "Sim, até aqui: " : "Não, até aqui: "}
+                      <span style={{ color: cor(g.diferenca_total) }}>{reais(Math.abs(g.diferenca_total))} {contra(g.diferenca_total)}</span>.
+                    </p>
+                    <ul className="mt-3 max-w-xl">
+                      <Linha nome="Resultado das suas decisões" valor={comSinal(g.resultado_comparavel)} />
+                      <Linha nome="Se o mesmo dinheiro estivesse no índice" valor={comSinal(g.indice_comparavel)} />
+                      <Linha nome="Diferença" valor={comSinal(g.diferenca_total)} tom={cor(g.diferenca_total)} forte />
+                    </ul>
+                    <p className="text-xs mt-2 max-w-xl" style={{ color: "var(--text-muted)" }}>
+                      Uma decisão é um ativo, da primeira compra até vender tudo, ou até hoje. A conta simula pôr o mesmo dinheiro,
+                      nos mesmos dias, no índice do bloco: {indices.join("; ")}. Proventos entram; renda fixa e FUNCEF, não.
+                      {g.total > g.comparaveis && ` De ${g.total} decisões, ${g.total - g.comparaveis} ficaram fora por falta da data de compra ou do índice no dia.`}
+                    </p>
+                  </div>
+                )}
+                {g.comparaveis > 0 && (
+                  <div className="max-w-xl">
+                    <Titulo nota="Não é o mesmo que dar lucro: se o ativo cai 5% e o índice cai 10%, a decisão foi melhor que o índice.">Quantas decisões renderam mais que o índice</Titulo>
+                    <ul className="mt-1">
+                      {([["Já vendidas", d.encerradas], ["Ainda na carteira", d.abertas], ["Total", g]] as const).filter(([, r]) => r.comparaveis > 0).map(([nome, r]) => (
+                        <Linha key={nome} nome={nome} forte={nome === "Total"} valor={`${r.venceram_indice} de ${r.comparaveis}`}
+                          detalhe={r.diferenca_total == null || nome === "Total" ? undefined : `${reais(Math.abs(r.diferenca_total))} ${contra(r.diferenca_total)} que o índice`} />
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className="max-w-xl">
+                  <Titulo nota={`Aqui o índice não entra: é só ganhar ou perder dinheiro, nas ${g.total} decisões.`}>Quantas deram lucro</Titulo>
+                  <ul className="mt-1">
+                    <Linha nome={`${g.com_ganho} com lucro`} detalhe={g.dias_ganho == null ? undefined : `${g.dias_ganho} dias com o ativo, em média`} valor={g.ganho_medio_pct == null ? "—" : `${pct(g.ganho_medio_pct)} em média`} tom={cor(g.ganho_medio_pct)} />
+                    <Linha nome={`${g.com_perda} com prejuízo`} detalhe={g.dias_perda == null ? undefined : `${g.dias_perda} dias com o ativo, em média`} valor={g.perda_media_pct == null ? "—" : `${pct(g.perda_media_pct)} em média`} tom={cor(g.perda_media_pct)} />
+                  </ul>
                 </div>
-                <ul className="text-sm space-y-1">
-                  {([["Encerradas", d.encerradas], ["Ainda abertas", d.abertas]] as const).map(([nome, r]) => (
-                    <li key={nome}>
-                      <strong>{nome}:</strong> {r.venceram_indice} de {r.comparaveis} venceram o índice
-                      {r.diferenca_total != null && <> · <span className="whitespace-nowrap" style={{ ...mono, color: cor(r.diferenca_total) }}>{reais(r.diferenca_total)}</span></>}
-                    </li>
-                  ))}
-                </ul>
                 {g.comparaveis < d.amostra_minima && (
                   <p className="text-xs" style={{ color: "var(--warning)" }}>
-                    Só {g.comparaveis} decisões comparáveis. Com menos de {d.amostra_minima}, o resultado pode ser sorte ou azar.
+                    Só {g.comparaveis} decisões puderam ser comparadas. Com menos de {d.amostra_minima}, o resultado pode ser sorte ou azar.
                   </p>
                 )}
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-left text-xs" style={{ color: "var(--text-muted)" }}>
-                        <th className="py-1.5 pr-4 font-medium">Bloco</th><th className="py-1.5 pr-4 font-medium text-right">Venceram</th>
-                        <th className="py-1.5 pr-4 font-medium text-right">Ganho médio</th><th className="py-1.5 pr-4 font-medium text-right">Perda média</th>
-                        <th className="py-1.5 font-medium text-right">Contra o índice</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.blocos.map((b) => (
-                        <tr key={b.bloco} className="border-t" style={{ borderColor: "var(--border-soft)" }}>
-                          <td className="py-2 pr-4 whitespace-nowrap">{BLOCO[b.bloco] ?? b.bloco}</td>
-                          <td className="py-2 pr-4 text-right whitespace-nowrap" style={mono}>{b.venceram_indice} de {b.comparaveis}</td>
-                          <td className="py-2 pr-4 text-right" style={{ ...mono, color: cor(b.ganho_medio_pct) }}>{pct(b.ganho_medio_pct)}</td>
-                          <td className="py-2 pr-4 text-right" style={{ ...mono, color: cor(b.perda_media_pct) }}>{pct(b.perda_media_pct)}</td>
-                          <td className="py-2 text-right whitespace-nowrap" style={{ ...mono, color: cor(b.diferenca_total) }}>{b.diferenca_total == null ? "—" : reais(b.diferenca_total)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="max-w-xl">
+                  <Titulo nota="A diferença em dinheiro para o índice de cada bloco.">Por bloco</Titulo>
+                  <ul className="mt-1">
+                    {d.blocos.map((b) => (
+                      <Linha key={b.bloco} nome={nBloco(b.bloco)} valor={b.diferenca_total == null ? "sem comparação" : comSinal(b.diferenca_total)} tom={cor(b.diferenca_total)}
+                        detalhe={[
+                          b.comparaveis > 0 && `${b.venceram_indice} de ${b.comparaveis} renderam mais que ${d.itens.find((c) => c.bloco === b.bloco)?.indice ?? "o índice"}`,
+                          b.ganho_medio_pct != null && `lucro médio ${pct(b.ganho_medio_pct)}`,
+                          b.perda_media_pct != null && `prejuízo médio ${pct(b.perda_media_pct)}`,
+                        ].filter(Boolean).join(" · ")} />
+                    ))}
+                  </ul>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                  <Titulo nota="Quanto o ativo rendeu, quanto o índice rendeu no mesmo período e a diferença em dinheiro.">
                     {todos ? "Todas as decisões" : "As que mais ajudaram e as que mais custaram"}
-                  </h3>
+                  </Titulo>
                   <ul className="mt-1">
                     {lista.map((c) => (
                       <li key={`${c.ticker}-${c.inicio}`} className="border-t py-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm" style={{ borderColor: "var(--border-soft)" }}>
@@ -154,9 +177,9 @@ export default function PaginaPlacares() {
                           </span>
                         </span>
                         <span className="text-xs" style={mono}>
-                          <span style={{ color: cor(c.resultado_pct) }}>{pct(c.resultado_pct)}</span>
-                          <span style={{ color: "var(--text-muted)" }}>{c.indice_pct == null ? " · sem comparação" : ` · ${c.indice} ${pct(c.indice_pct)}`}</span>
-                          {c.diferenca != null && <strong className="ml-2 whitespace-nowrap" style={{ color: cor(c.diferenca) }}>{reais(c.diferenca)}</strong>}
+                          <span style={{ color: cor(c.resultado_pct) }}>rendeu {pct(c.resultado_pct)}</span>
+                          <span style={{ color: "var(--text-muted)" }}> · <span className="whitespace-nowrap">{c.indice_pct == null ? "sem comparação" : `${c.indice} ${pct(c.indice_pct)}`}</span></span>
+                          {c.diferenca != null && <strong className="ml-2 whitespace-nowrap" style={{ color: cor(c.diferenca) }}>{comSinal(c.diferenca)}</strong>}
                         </span>
                       </li>
                     ))}
@@ -175,7 +198,7 @@ export default function PaginaPlacares() {
             <div>
               <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>O radar</h2>
               <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                Cada sugestão contra o Ibovespa, {dados.radar.semanas} semanas depois. As recusadas e as derrubadas também contam.
+                Teria valido a pena seguir as sugestões? Cada uma é comparada com o Ibovespa {dados.radar.semanas} semanas depois, até as que você recusou e as que a contestação derrubou.
               </p>
             </div>
             {dados.radar.grupos.every((x) => x.total === 0) ? (
@@ -187,7 +210,7 @@ export default function PaginaPlacares() {
                     <span>{x.grupo} <span className="text-xs" style={{ color: "var(--text-muted)" }}>({x.total})</span></span>
                     <span className="text-xs" style={mono}>
                       {x.completas === 0 ? <span style={{ color: "var(--text-muted)" }}>nenhuma completou o prazo</span> : (
-                        <>{x.venceram} de {x.completas} venceram · <strong style={{ color: cor(x.diferenca_media_pct) }}>{pct(x.diferenca_media_pct)}</strong> em média</>
+                        <>{x.venceram} de {x.completas} renderam mais que o Ibovespa · <strong style={{ color: cor(x.diferenca_media_pct) }}>{pct(x.diferenca_media_pct)}</strong> de diferença média</>
                       )}
                     </span>
                   </li>
@@ -202,7 +225,7 @@ export default function PaginaPlacares() {
             <div>
               <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>Os avisos do app</h2>
               <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                Últimos {dados.avisos.dias} dias. Na Sala de Comando, toque em Útil, Mudou minha decisão, Ruído ou Tarde demais.
+                Quais tipos de aviso valem a pena manter? Conta o que você respondeu na Sala de Comando nos últimos {dados.avisos.dias} dias. Aproveitados são os marcados como Útil ou Mudou minha decisão.
               </p>
             </div>
             {dados.avisos.avaliados === 0 ? (
@@ -213,15 +236,15 @@ export default function PaginaPlacares() {
                   <thead>
                     <tr className="text-xs" style={{ color: "var(--text-muted)" }}>
                       <th className="py-1.5 pr-4 font-medium text-left">Tipo</th>
-                      {["Enviados", "Útil", "Mudou", "Ruído", "Tarde", "Bons"].map((t) => <th key={t} className="py-1.5 pl-3 font-medium text-right">{t}</th>)}
+                      {["Aproveitados", "Enviados", "Útil", "Mudou", "Ruído", "Tarde"].map((t) => <th key={t} className="py-1.5 pl-3 font-medium text-right">{t}</th>)}
                     </tr>
                   </thead>
                   <tbody>
                     {dados.avisos.tipos.map((t) => (
                       <tr key={t.categoria} className="border-t" style={{ borderColor: "var(--border-soft)" }}>
                         <td className="py-2 pr-4 whitespace-nowrap">{AVISO[t.categoria] ?? t.categoria}</td>
+                        <td className="py-2 pl-3 text-right font-semibold" style={mono}>{t.pct_bons == null ? "—" : `${t.pct_bons}%`}</td>
                         {[t.enviados, t.util, t.mudou, t.ruido, t.tarde].map((n, i) => <td key={i} className="py-2 pl-3 text-right" style={mono}>{n}</td>)}
-                        <td className="py-2 pl-3 text-right" style={mono}>{t.pct_bons == null ? "—" : `${t.pct_bons}%`}</td>
                       </tr>
                     ))}
                   </tbody>

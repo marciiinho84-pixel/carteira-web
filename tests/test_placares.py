@@ -72,6 +72,9 @@ def test_placar_usa_o_indice_do_bloco_e_ignora_funcef_e_renda_fixa():
     g = r["geral"]
     assert (g["total"], g["com_ganho"], g["venceram_indice"], g["comparaveis"]) == (2, 1, 1, 2)
     assert g["ganho_medio_pct"] == 100 and g["perda_media_pct"] == -50 and g["ganho_sobre_perda"] == 2
+    assert g["resultado_comparavel"] == pytest.approx(sum(c["resultado"] for c in r["itens"]))
+    assert g["resultado_comparavel"] - g["indice_comparavel"] == pytest.approx(g["diferenca_total"])
+    assert r["encerradas"]["resultado_comparavel"] is None
     assert r["encerradas"]["total"] == 0 and r["encerradas"]["ganho_medio_pct"] is None
 
 
