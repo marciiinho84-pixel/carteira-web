@@ -27,7 +27,7 @@ from sqlalchemy.orm import sessionmaker
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from carteira_clean_web.backend.engine import noticias_rss as nr
+from carteira_clean_web.backend.engine import noticias_filtro as filtro, noticias_rss as nr
 from carteira_clean_web.backend.db.models import Noticia, JobRun
 
 
@@ -38,12 +38,10 @@ class _FakeFeed:
 
 # ─── 1-2: helpers ────────────────────────────────────────────────────────────
 
-def test_montar_query_com_nome():
-    assert nr._montar_query("ITUB3", "Itaú Unibanco") == '"Itaú Unibanco" OR ITUB3 when:2d'
-
-
-def test_montar_query_sem_nome():
-    assert nr._montar_query("ITUB3", None) == "ITUB3 when:2d"
+def test_consulta_usa_o_nome_de_manchete():
+    assert filtro.consulta("WEGE3", "WEG S.A.") == '"WEG" OR WEGE3 when:2d'
+    assert filtro.consulta("VULC3", "VULCABRAS S.A.") == '"Vulcabras" OR VULC3 when:2d'
+    assert filtro.consulta("ZZZZ3", None) == "ZZZZ3 when:2d"
 
 
 def test_extrair_fonte_de_source_dict():
@@ -66,15 +64,15 @@ def test_extrair_fonte_none_sem_pistas():
 def test_coletar_noticias_ticker_dedupe_por_titulo():
     parsed = time.strptime("2026-07-10", "%Y-%m-%d")
     entries = [
-        {"title": "Mesma manchete", "link": "http://a", "published_parsed": parsed},
-        {"title": "Mesma manchete", "link": "http://b", "published_parsed": parsed},  # duplicada
-        {"title": "Outra manchete", "link": "http://c", "published_parsed": parsed},
+        {"title": "Itaú faz algo", "link": "http://a", "published_parsed": parsed},
+        {"title": "Itaú faz algo", "link": "http://b", "published_parsed": parsed},  # duplicada
+        {"title": "ITUB3 sobe", "link": "http://c", "published_parsed": parsed},
     ]
     with patch.object(nr.taxonomia, "nome_empresa", return_value=None), \
          patch.object(nr, "_buscar_feed", return_value=_FakeFeed(entries)):
         out = nr.coletar_noticias_ticker("ITUB3")
     assert len(out) == 2
-    assert {o["titulo"] for o in out} == {"Mesma manchete", "Outra manchete"}
+    assert {o["titulo"] for o in out} == {"Itaú faz algo", "ITUB3 sobe"}
 
 
 def test_coletar_noticias_ticker_filtra_titulo_irrelevante():
@@ -106,20 +104,18 @@ def test_coletar_noticias_ticker_relevante_por_ticker_sem_nome_empresa():
     assert out[0]["titulo"] == "WEGE3 dispara após resultado trimestral"
 
 
-def test_coletar_noticias_ticker_nome_generico_nao_descarta_tudo():
-    """Se o filtro descartaria 100% das notícias (nome de empresa genérico
-    demais / não bate com nada), mantém sem filtrar e loga aviso — ausência
-    de sinal não deve virar ausência de notícia por engano do filtro."""
-    parsed = time.strptime("2026-07-10", "%Y-%m-%d")
-    entries = [
-        {"title": "Manchete qualquer sem relação aparente", "link": "http://a", "published_parsed": parsed},
-    ]
-    with patch.object(nr.taxonomia, "nome_empresa", return_value="Zeta Participações"), \
-         patch.object(nr, "_buscar_feed", return_value=_FakeFeed(entries)), \
-         patch.object(nr, "log") as mock_log:
-        out = nr.coletar_noticias_ticker("ZETA3")
-    assert len(out) == 1  # mantido, não descartado
-    assert mock_log.warning.called
+def test_se_nada_casa_nao_entra_nada():
+    """Antes a lista entrava inteira, e futebol aparecia na WEGE3 (24/12/2026)."""
+    parsed = time.strptime("2026-12-24", "%Y-%m-%d")
+    entries = [{"title": "Zenit pode acionar a justiça por conta de Yuri Alberto e Corinthians - Howl.link", "link": "http://a", "published_parsed": parsed}]
+    with patch.object(nr.taxonomia, "nome_empresa", return_value="WEG S.A."), patch.object(nr, "_buscar_feed", return_value=_FakeFeed(entries)):
+        assert nr.coletar_noticias_ticker("WEGE3") == []
+
+
+def test_ativo_sem_assunto_nem_busca():
+    with patch.object(nr.taxonomia, "nome_empresa", return_value=None), patch.object(nr, "_buscar_feed") as b:
+        assert nr.coletar_noticias_ticker("CAIXA FIC FUNC") == []
+    b.assert_not_called()
 
 
 def test_coletar_noticias_ticker_descarta_resultado_de_loteria():
@@ -146,7 +142,7 @@ def test_titulo_e_loteria_nao_e_enganado_por_mencao_ao_ticker():
     """Denylist de loteria tem prioridade sobre o match de ticker/empresa —
     uma manchete de loteria não vira relevante só por coincidência textual."""
     titulo = "EMBJ3 aposta na sorte: resultado da Mega-Sena 2700"
-    assert nr._titulo_relevante(titulo, "EMBJ3", ["embraer"]) is False
+    assert filtro.relevante(titulo, "EMBJ3", "EMBRAER S.A.") is False
 
 
 # ─── 4-5: coletar_noticias + ler_noticias ────────────────────────────────────
@@ -169,7 +165,7 @@ def patch_nr_session(tmp_path):
 def test_coletar_noticias_upsert_nao_duplica(patch_nr_session):
     Session = patch_nr_session
     parsed = time.strptime("2026-07-10", "%Y-%m-%d")
-    entries = [{"title": "Manchete única", "link": "http://a", "published_parsed": parsed}]
+    entries = [{"title": "ITUB3 anuncia algo", "link": "http://a", "published_parsed": parsed}]
     with patch.object(nr.taxonomia, "nome_empresa", return_value=None), \
          patch.object(nr, "_buscar_feed", return_value=_FakeFeed(entries)):
         nr.coletar_noticias(["ITUB3"])
@@ -183,13 +179,13 @@ def test_coletar_noticias_upsert_nao_duplica(patch_nr_session):
 
 def test_coletar_noticias_erro_em_1_ticker_nao_derruba_outros(patch_nr_session):
     def _fake_buscar_feed(url):
-        if "QUEBRA" in url:
+        if "QUEB11" in url:
             raise ConnectionError("RSS fora do ar")
-        return _FakeFeed([{"title": "OK", "link": "http://a", "published_parsed": time.strptime("2026-07-10", "%Y-%m-%d")}])
+        return _FakeFeed([{"title": "ITUB3 OK", "link": "http://a", "published_parsed": time.strptime("2026-07-10", "%Y-%m-%d")}])
 
     with patch.object(nr.taxonomia, "nome_empresa", return_value=None), \
          patch.object(nr, "_buscar_feed", side_effect=_fake_buscar_feed):
-        resultado = nr.coletar_noticias(["ITUB3", "QUEBRA11"])
+        resultado = nr.coletar_noticias(["ITUB3", "QUEB11"])
 
     assert resultado["linhas_invalidas"] == 1
     assert resultado["linhas_gravadas"] == 1

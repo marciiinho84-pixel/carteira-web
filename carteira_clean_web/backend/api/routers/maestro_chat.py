@@ -746,7 +746,7 @@ TOOLS: list[dict] = [
             "properties": {
                 "ticker": {
                     "type": "string",
-                    "description": "Código do ativo, 'carteira' (top-10) ou 'watchlist' (default: carteira)",
+                    "description": "Código do ativo, 'carteira' (cenário e top-10), 'watchlist' ou 'CENARIO' (juros, inflação, câmbio, bolsa, exterior). Default: carteira",
                 },
                 "dias": {"type": "integer", "description": "Janela em dias (default: 7)"},
             },

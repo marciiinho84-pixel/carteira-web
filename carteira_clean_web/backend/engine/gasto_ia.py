@@ -34,6 +34,7 @@ ORIGENS = {
     "vigia": "Leitura de documentos e notícias (Vigia)",
     "critico": "Contestação das leituras (Crítico)",
     "radar": "Radar de oportunidades",
+    "noticias": "Triagem das notícias",
 }
 
 # US$ por milhão de tokens: (entrada, saída, leitura do cache sobre a entrada).

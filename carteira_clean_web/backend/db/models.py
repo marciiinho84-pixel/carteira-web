@@ -968,9 +968,13 @@ class Noticia(Base):
     url           = Column(Text, nullable=True)
     publicado_em  = Column(DateTime, nullable=True)
     coletado_em   = Column(DateTime, nullable=False)
+    triagem       = Column(Text, nullable=True)  # nulo = o especialista ainda não viu
+    resumo        = Column(Text, nullable=True)
+    importancia   = Column(Integer, nullable=True)  # 3 = mexe com o valor, 1 = miudeza
 
     __table_args__ = (
         UniqueConstraint("ticker", "titulo", name="uq_noticias_ticker_titulo"),
+        CheckConstraint("triagem IS NULL OR triagem IN ('FATO','REPETIDA','RUIDO')", name="ck_noticias_triagem"),
         Index("ix_noticias_ticker_publicado", "ticker", "publicado_em"),
     )
 

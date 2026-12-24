@@ -55,14 +55,6 @@ def _tickers_carteira() -> list[str]:
     return list(estado.get("ativos", {}).keys())
 
 
-def _tickers_com_tese() -> list[str]:
-    from carteira_clean_web.backend.db.models import Tese
-    from carteira_clean_web.backend.db.session import get_session
-
-    with get_session() as db:
-        return [t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA").distinct()]
-
-
 def job_cotacoes():
     """Recálculo diário completo (cotações+benchmarks+índices setoriais+
     preços derivados).
@@ -208,12 +200,22 @@ def job_avisos_rsi():
 
 
 def job_noticias():
+    """Coleta por ativo e cenário, e a triagem do especialista (usa IA barata)."""
+    from carteira_clean_web.backend.db.session import get_session
+    from carteira_clean_web.backend.engine import noticias_triagem
     from carteira_clean_web.backend.engine.noticias_rss import coletar_noticias
+    from carteira_clean_web.backend.engine.varredura_feed import (
+        _carregar_estado, rodar_varredura_noticias, tickers_de_noticia,
+    )
 
-    # tese de ativo ainda sem posição também precisa das manchetes (vigia)
-    tickers = sorted(set(_tickers_carteira()) | set(_tickers_com_tese()))
-    if tickers:
-        coletar_noticias(tickers)
+    with get_session() as db:
+        estado = _carregar_estado()
+        if not estado:
+            log.warning("noticias: carteira ainda não calculada; pulando")
+            return
+        coletar_noticias(tickers_de_noticia(db, estado))
+        noticias_triagem.triar(db)
+        rodar_varredura_noticias(db)
 
 
 def job_radar():

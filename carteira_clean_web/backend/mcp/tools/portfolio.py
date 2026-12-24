@@ -2306,8 +2306,8 @@ def fn_noticias_ativos(
     2x/dia — yfinance .news foi descontinuado como fonte, instável/vazio).
 
     Args:
-        ticker: código do ativo (ex: "PETR4"), "carteira" (top-10 por patrimônio)
-                ou "watchlist"
+        ticker: código do ativo (ex: "PETR4"), "carteira" (cenário e top-10 por patrimônio),
+                "watchlist" ou "CENARIO" (juros, inflação, câmbio, bolsa, exterior)
         dias:   janela em dias (default 7)
     """
     from carteira_clean_web.backend.engine.noticias_rss import ler_noticias
@@ -2332,7 +2332,7 @@ def fn_noticias_ativos(
             preco = preco_em(precos_pub.get(tkr, {}), hoje)
             val = pos.qtd * preco if preco else pos.custo_total
             vals.append((tkr, val))
-        tickers = [t for t, _ in sorted(vals, key=lambda x: -x[1])[:10]]
+        tickers = ["CENARIO", *(t for t, _ in sorted(vals, key=lambda x: -x[1])[:10])]
     elif ticker.lower() == "watchlist":
         from carteira_clean_web.backend.db.models import WatchlistItem
         from carteira_clean_web.backend.db.session import get_session

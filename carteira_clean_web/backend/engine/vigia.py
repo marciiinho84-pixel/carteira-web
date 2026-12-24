@@ -461,7 +461,8 @@ def rodar_noticias(db: Session, emitir) -> int:
             continue
         desde = max(_desde(inicio, tese), ultima.criado_em if ultima else inicio)
         novas = (
-            db.query(Noticia).filter(Noticia.ticker == tese.ticker, Noticia.coletado_em > desde)
+            db.query(Noticia).filter(Noticia.ticker == tese.ticker, Noticia.coletado_em > desde,
+                                     Noticia.triagem.is_(None) | (Noticia.triagem == "FATO"))
             .order_by(Noticia.publicado_em.desc()).limit(_MAX_MANCHETES).all()
         )
         # a busca traz matéria antiga republicada: não é fato novo

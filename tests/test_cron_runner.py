@@ -109,20 +109,22 @@ def test_job_fundamentos_carteira_usa_yfinance():
 
 # ─── 3: job_noticias ──────────────────────────────────────────────────────────
 
+def test_job_noticias_coleta_tria_e_entrega_nessa_ordem():
+    from carteira_clean_web.backend.engine import noticias_rss, noticias_triagem, varredura_feed as vf
+    ordem = MagicMock()
+    with patch.object(vf, "_carregar_estado", return_value={"x": 1}), patch.object(vf, "tickers_de_noticia", return_value=["CENARIO", "ITUB3"]), \
+         patch.object(noticias_rss, "coletar_noticias", ordem.coleta), patch.object(noticias_triagem, "triar", ordem.triagem), \
+         patch.object(vf, "rodar_varredura_noticias", ordem.entrega):
+        cr.job_noticias()
+    assert [c[0] for c in ordem.mock_calls] == ["coleta", "triagem", "entrega"]
+    ordem.coleta.assert_called_once_with(["CENARIO", "ITUB3"])
+
+
 def test_job_noticias_sem_carteira_nao_coleta():
-    with patch.object(cr, "_tickers_carteira", return_value=[]), \
-         patch.object(cr, "_tickers_com_tese", return_value=[]), \
-         patch("carteira_clean_web.backend.engine.noticias_rss.coletar_noticias") as mock_col:
+    from carteira_clean_web.backend.engine import noticias_rss, varredura_feed as vf
+    with patch.object(vf, "_carregar_estado", return_value={}), patch.object(noticias_rss, "coletar_noticias") as col:
         cr.job_noticias()
-    mock_col.assert_not_called()
-
-
-def test_job_noticias_com_carteira_e_teses_coleta():
-    with patch.object(cr, "_tickers_carteira", return_value=["PETR4", "ITUB3"]), \
-         patch.object(cr, "_tickers_com_tese", return_value=["PRIO3", "ITUB3"]), \
-         patch("carteira_clean_web.backend.engine.noticias_rss.coletar_noticias") as mock_col:
-        cr.job_noticias()
-    mock_col.assert_called_once_with(["ITUB3", "PETR4", "PRIO3"])
+    col.assert_not_called()
 
 
 # ─── 4: delegação direta ─────────────────────────────────────────────────────

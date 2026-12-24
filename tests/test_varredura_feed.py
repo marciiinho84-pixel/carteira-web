@@ -195,6 +195,7 @@ def test_fundamentalista_sem_fundamentos_nao_fabrica(db):
 
 # ─── Categoria 6: Notícia relevante ──────────────────────────────────────────
 
+@patch("carteira_clean_web.backend.engine.taxonomia.nome_empresa", lambda t: None)
 def test_noticia_nova_emite_e_nao_duplica(db):
     n1 = Noticia(ticker="PETR4", titulo="PETR4 anuncia dividendos", fonte="InfoMoney",
                  url="https://x", publicado_em=datetime.utcnow(), coletado_em=datetime.utcnow())
@@ -209,6 +210,7 @@ def test_noticia_nova_emite_e_nao_duplica(db):
     assert item.referencia_id == n1.id
 
 
+@patch("carteira_clean_web.backend.engine.taxonomia.nome_empresa", lambda t: None)
 def test_noticia_antiga_fora_da_janela_nao_entra(db):
     velha = Noticia(ticker="PETR4", titulo="Notícia de 30 dias atrás", fonte="X",
                      publicado_em=datetime.utcnow() - timedelta(days=30),

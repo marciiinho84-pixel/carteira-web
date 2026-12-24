@@ -43,6 +43,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from . import noticias_filtro as filtro
 from .constantes import COTIZADO_PUBLICO
 from ..db.models import (
     Alerta, DocumentoCVM, Noticia, ObservacaoFeed, Tese, VarreduraEstado, WatchlistItem,
@@ -51,6 +52,7 @@ from ..db.models import (
 log = logging.getLogger("varredura_feed")
 
 _JANELA_NOTICIA_DIAS = 2
+_NOTICIAS_POR_ATIVO, _NOTICIAS_CENARIO = 3, 8  # por rodada; são duas por dia
 
 _MACRO_EIXOS = {
     # eixo: (indicador, {classificacao_sinal: variacao}, classificacao_neutra)
@@ -265,38 +267,90 @@ def _varrer_fundamentalista(db: Session, tickers: list[str]) -> int:
 
 # ─── Categoria 6: Notícia relevante ──────────────────────────────────────────
 
+def tickers_de_noticia(db: Session, estado: dict) -> list[str]:
+    """O que ele tem (inclusive LCI, Tesouro e fundos), acompanha ou tem tese, mais
+    o cenário. FUNCEF fica fora da gestão dele, e ativo vendido não interessa mais."""
+    ativos, posicoes = estado.get("ativos", {}), estado.get("posicoes", {})
+    alvo = {
+        t for t, p in posicoes.items()
+        if (p.qtd > 1e-9 or p.custo_total > 1) and ativos.get(t, {}).get("composite") == "Gerida"
+    }
+    alvo |= {t for (t,) in db.query(WatchlistItem.ticker).filter(WatchlistItem.ativo == 1)}
+    alvo |= {t for (t,) in db.query(Tese.ticker).filter(Tese.status == "ATIVA")}
+    return [filtro.CENARIO, *sorted(t.upper() for t in alvo if filtro.pesquisavel(t))]
+
+
+def _limpar_noticias_antigas(db: Session, tickers: list[str]) -> int:
+    """Uma vez só: tira da lista (sem apagar) o acúmulo de antes do filtro."""
+    chave = {"categoria": "NOTICIA", "chave": "limpeza:v1"}
+    if db.query(VarreduraEstado.id).filter_by(**chave).first():
+        return 0
+    from .taxonomia import nome_empresa
+
+    agora = datetime.utcnow()
+    velhas, n = agora - timedelta(days=_JANELA_NOTICIA_DIAS), 0
+    noticias = {x.id: x for x in db.query(Noticia)}
+    registro = {t: nome_empresa(t) for t in tickers}
+    vistas: dict[str, list[str]] = {}
+    for o in db.query(ObservacaoFeed).filter(ObservacaoFeed.categoria == "NOTICIA", ObservacaoFeed.visualizado_em.is_(None)).order_by(ObservacaoFeed.id.desc()):
+        x = noticias.get(o.referencia_id)
+        fica = (
+            x is not None and o.criado_em >= velhas and x.ticker in registro and filtro.relevante(x.titulo, x.ticker, registro[x.ticker])
+            and not any(filtro.mesma_noticia(x.titulo, y) for y in vistas.get(x.ticker, []))
+        )
+        if fica:
+            vistas.setdefault(x.ticker, []).append(x.titulo)
+        else:
+            o.visualizado_em = agora
+            n += 1
+    db.add(VarreduraEstado(**chave, valor=str(n), atualizado_em=agora))
+    return n
+
+
 def _varrer_noticias(db: Session, tickers: list[str]) -> int:
     if not tickers:
         return 0
+    log.info(f"noticias: {_limpar_noticias_antigas(db, tickers)} antigas saíram da lista")
     corte = datetime.utcnow() - timedelta(days=_JANELA_NOTICIA_DIAS)
-    n = 0
     rows = (
         db.query(Noticia)
         .filter(
-            Noticia.ticker.in_(tickers),
+            Noticia.ticker.in_(tickers), Noticia.triagem.is_(None) | (Noticia.triagem == "FATO"),
             (Noticia.publicado_em >= corte)
             | (Noticia.publicado_em.is_(None) & (Noticia.coletado_em >= corte)),
         )
-        .all()
+        .order_by(Noticia.id).all()
     )
+    ja = {r for (r,) in db.query(ObservacaoFeed.referencia_id).filter(ObservacaoFeed.categoria == "NOTICIA", ObservacaoFeed.referencia_id.in_([r.id for r in rows]))}
+    entregues: dict[str, list[str]] = {}
     for r in rows:
-        ja_existe = (
-            db.query(ObservacaoFeed.id)
-            .filter(ObservacaoFeed.categoria == "NOTICIA", ObservacaoFeed.referencia_id == r.id)
-            .first()
-        )
-        if ja_existe:
+        if r.id in ja:
+            entregues.setdefault(r.ticker, []).append(r.titulo)
+    # as mais importantes primeiro. O que não couber não se perde: continua na
+    # tela do ativo e nas consultas do Maestro
+    novas = sorted((r for r in rows if r.id not in ja and r.importancia != 1), key=lambda r: (-(r.importancia or 2), -r.id))
+    por_ativo: dict[str, int] = {}
+    escolhidas: list[Noticia] = []
+    for r in novas:
+        # sem triagem, a repetição ainda pode ser barrada pela semelhança do título
+        if r.triagem is None and any(filtro.mesma_noticia(r.titulo, t) for t in entregues.get(r.ticker, [])):
             continue
+        if por_ativo.get(r.ticker, 0) >= (_NOTICIAS_CENARIO if r.ticker == filtro.CENARIO else _NOTICIAS_POR_ATIVO):
+            continue
+        por_ativo[r.ticker] = por_ativo.get(r.ticker, 0) + 1
+        entregues.setdefault(r.ticker, []).append(r.titulo)
+        escolhidas.append(r)
+    # a Sala mostra o último gravado em cima: a mais importante entra por último
+    for r in reversed(escolhidas):
+        cenario = r.ticker == filtro.CENARIO
         fonte = f" ({r.fonte})" if r.fonte else ""
         _emitir(
             db, "NOTICIA",
-            f"{r.ticker}: \"{r.titulo}\"{fonte}",
-            ativo=r.ticker, referencia_id=r.id,
-            fundamentos={"titulo": r.titulo, "fonte": r.fonte, "url": r.url,
-                         "publicado_em": r.publicado_em},
+            f"{'Cenário' if cenario else r.ticker}: {r.resumo or filtro.sem_fonte(r.titulo)}{fonte}",
+            ativo=None if cenario else r.ticker, referencia_id=r.id,
+            fundamentos={"titulo": r.titulo, "fonte": r.fonte, "url": r.url, "publicado_em": r.publicado_em},
         )
-        n += 1
-    return n
+    return len(escolhidas)
 
 
 # ─── Categoria 7: Fato macro relevante ──────────────────────────────────────
@@ -448,6 +502,14 @@ def rodar_avaliacao_teses(db: Session) -> int:
     return n
 
 
+def rodar_varredura_noticias(db: Session) -> int:
+    """Entrega o que acabou de ser coletado, sem esperar a rodada da manhã."""
+    estado = _carregar_estado()
+    n = _varrer_noticias(db, tickers_de_noticia(db, estado)) if estado else 0
+    db.commit()
+    return n
+
+
 def rodar_radar(db: Session) -> dict:
     from .radar import rodar
 
@@ -489,7 +551,7 @@ def rodar_varredura(db: Session) -> dict[str, int]:
         ("IPS", lambda: _varrer_ips(db)),
         ("TECNICO", lambda: _varrer_tecnico(db, tickers)),
         ("FUNDAMENTALISTA", lambda: _varrer_fundamentalista(db, tickers)),
-        ("NOTICIA", lambda: _varrer_noticias(db, tickers)),
+        ("NOTICIA", lambda: _varrer_noticias(db, tickers_de_noticia(db, estado) if estado else [])),
         ("MACRO", lambda: _varrer_macro(db)),
     ]
     for nome, fn in categorias:
