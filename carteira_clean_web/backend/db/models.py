@@ -992,7 +992,7 @@ class TeseChamada(Base):
 
     id            = Column(Integer, primary_key=True, autoincrement=True)
     tese_id       = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
-    origem        = Column(Text, nullable=False)  # CRITERIO, QUEDA, RSI, POSICAO, VIGIA, USUARIO
+    origem        = Column(Text, nullable=False)  # CRITERIO, QUEDA, RSI, POSICAO, VIGIA, REVISAO, USUARIO
     motivo        = Column(Text, nullable=False)
     estado        = Column(Text, nullable=False, default="ABERTA")
     resposta      = Column(Text, nullable=True)
@@ -1060,6 +1060,20 @@ class TesePergunta(Base):
         CheckConstraint("estado IN ('ABERTA','RESPONDIDA','DISPENSADA')", name="ck_tese_perguntas_estado"),
         Index("ix_tese_perguntas_tese", "tese_id"),
     )
+
+
+class TeseRevisao(Base):
+    """Fotografia da tese quando saiu o balanço (engine/teses_revisao.py). Fica
+    como estava no dia, para comparar depois."""
+    __tablename__ = "tese_revisoes"
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    tese_id       = Column(Integer, ForeignKey("teses.id", ondelete="CASCADE"), nullable=False)
+    rotulo        = Column(Text, nullable=False)  # 3T26, ou 12/2026 em ativo sem balanço
+    conteudo_json = Column(Text, nullable=False)
+    criado_em     = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("tese_id", "rotulo", name="uq_tese_revisoes_tese_rotulo"),)
 
 
 class RadarSugestao(Base):

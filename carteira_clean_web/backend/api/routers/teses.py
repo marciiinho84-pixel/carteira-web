@@ -9,9 +9,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from carteira_clean_web.backend.api.deps import get_db
-from carteira_clean_web.backend.db.models import IndicadorCVM, Investigacao, Tese, TeseChamada, TeseCriterio, TesePergunta
+from carteira_clean_web.backend.db.models import IndicadorCVM, Investigacao, Tese, TeseChamada, TeseCriterio, TesePergunta, TeseRevisao
 from carteira_clean_web.backend.engine import teses_chamadas as ch
 from carteira_clean_web.backend.engine import teses_criterios as tc
+from carteira_clean_web.backend.engine import teses_revisao
 from carteira_clean_web.backend.engine.avisos_rsi import regra_swing
 
 router = APIRouter(tags=["teses"])
@@ -145,6 +146,15 @@ def responder_chamada(tese_id: int, body: RespostaCreate, db: Session = Depends(
     ch.responder(db, t, body.resposta, comentario, body.adiar_ate)
     db.commit()
     return {"tese": t.to_dict(), "chamadas": listar_chamadas(tese_id, db)}
+
+
+@router.get("/teses/{tese_id}/revisoes")
+def listar_revisoes(tese_id: int, db: Session = Depends(get_db)):
+    t = db.get(Tese, tese_id)
+    if not t:
+        raise HTTPException(404, "Tese não encontrada")
+    q = db.query(TeseRevisao).filter_by(tese_id=tese_id).order_by(TeseRevisao.criado_em.desc())
+    return [teses_revisao.para_tela(t, r) for r in q]
 
 
 # ─── Investigações do Vigia e do Crítico ────────────────────────────────────

@@ -18,6 +18,7 @@ import { useAutomacao } from "@/lib/automacao";
 import Nav from "@/components/Nav";
 import ActionBar from "@/components/ActionBar";
 import { mascarar, textoSemReais, useValoresOcultos } from "@/lib/valores";
+import RevisoesPendentes from "@/components/teses/RevisoesPendentes";
 
 // ─── Papel & Tinta — tokens em globals.css ────────────────────────────────────
 
@@ -371,6 +372,8 @@ export default function SalaDeComando() {
             <button onClick={load} className="ml-3 underline text-xs">tentar novamente</button>
           </div>
         )}
+
+        {data?.revisoes && <RevisoesPendentes key={data.revisoes.map((r) => r.tese_id).join()} iniciais={data.revisoes} />}
 
         {/* ── Grid principal ─────────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

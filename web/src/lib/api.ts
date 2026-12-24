@@ -132,6 +132,7 @@ export type Meta = {
 };
 
 export type SalaDeComandoData = {
+  revisoes?: import("@/components/teses/RevisaoConteudo").Revisao[];
   kpis: KPIs;
   teses: Tese[];
   comportamental: Comportamental;

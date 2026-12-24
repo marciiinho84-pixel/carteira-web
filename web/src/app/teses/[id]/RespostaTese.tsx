@@ -33,8 +33,8 @@ function amanha(): string {
   return d.toLocaleDateString("sv-SE"); // AAAA-MM-DD no fuso do navegador
 }
 
-export default function RespostaTese({ teseId, ativa, onEncerrada }: {
-  teseId: number; ativa: boolean; onEncerrada: (licao: string) => void;
+export default function RespostaTese({ teseId, ativa, onEncerrada, onRespondida }: {
+  teseId: number; ativa: boolean; onEncerrada: (licao: string) => void; onRespondida?: () => void;
 }) {
   useValoresOcultos(); // redesenha quando o olho muda
   const [chamadas, setChamadas] = useState<Chamada[]>([]);
@@ -68,6 +68,7 @@ export default function RespostaTese({ teseId, ativa, onEncerrada }: {
       setEscolha(null);
       setTexto("");
       setAte("");
+      onRespondida?.();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não consegui registrar a resposta.");
     } finally {

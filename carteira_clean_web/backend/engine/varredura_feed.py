@@ -435,8 +435,13 @@ def rodar_avaliacao_teses(db: Session) -> int:
     from .teses_chamadas import chamar_posicoes_zeradas, reabrir_vencidas
     from .teses_criterios import avaliar_teses, resultados_das_posicoes
 
+    from .teses_revisao import rodar as rodar_revisoes
+
     estado = _carregar_estado()
-    n = avaliar_teses(db, _emitir, resultados_das_posicoes(estado)) + reabrir_vencidas(db, _emitir)
+    resultados = resultados_das_posicoes(estado)
+    n = avaliar_teses(db, _emitir, resultados) + reabrir_vencidas(db, _emitir)
+    # depois de medir os critérios: a revisão mostra a situação de hoje
+    n += rodar_revisoes(db, resultados)
     if estado.get("posicoes"):
         n += chamar_posicoes_zeradas(db, _emitir, {t for t, p in estado["posicoes"].items() if p.qtd > 1e-9})
     db.commit()

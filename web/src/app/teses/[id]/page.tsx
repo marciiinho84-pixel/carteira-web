@@ -10,6 +10,7 @@ import { apiFetch, clearToken } from "@/lib/api";
 import CriteriosTese from "./CriteriosTese";
 import RespostaTese from "./RespostaTese";
 import InvestigacoesTese from "./InvestigacoesTese";
+import RevisoesTese from "./RevisoesTese";
 import { textoSemReais, useValoresOcultos } from "@/lib/valores";
 
 interface Tese {
@@ -213,6 +214,8 @@ export default function DetalheTese() {
               ativa={tese.status === "ATIVA"}
               onEncerrada={(licao) => setTese({ ...tese, status: "ENCERRADA", observacao_encerramento: licao })}
             />
+
+            <RevisoesTese key={`rev-${tese.id}`} teseId={tese.id} />
 
             <InvestigacoesTese key={`inv-${tese.id}`} teseId={tese.id} />
 

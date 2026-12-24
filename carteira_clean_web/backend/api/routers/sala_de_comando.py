@@ -18,6 +18,7 @@ from sqlalchemy import text
 from carteira_clean_web.backend.api import cache as engine_cache
 from carteira_clean_web.backend.api.deps import get_db
 from carteira_clean_web.backend.db.models import MetricaComportamento, ObservacaoFeed, Tese, TeseChamada
+from carteira_clean_web.backend.engine import teses_revisao
 
 router = APIRouter(tags=["Sala de Comando"])
 
@@ -44,6 +45,7 @@ def sala_de_comando(db: Session = Depends(get_db)):
         "kpis":           kpis,
         "teses":          _build_teses(db),
         "comportamental": _build_comportamental(db, kpis),
+        "revisoes":       teses_revisao.pendentes(db),
         "observacoes":    _build_observacoes(db),
         "meta":           _build_meta(kpis),
     }
